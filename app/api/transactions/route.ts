@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 
 const API_URL = 'https://v7-hulubeje.cnetcommerce.com/api/event/get_saved_event_txns?company=813804&branchId=121&event=3';
-const API_KEY = process.env.HULUBEJE_API_KEY || process.env.API_KEY || process.env.NEXT_PUBLIC_API_KEY;
+const API_KEY = process.env.HULUBEJE_API_KEY;
 
 type RawTransaction = Record<string, unknown>;
 
@@ -75,7 +75,7 @@ function normalizeTransactions(transactions: RawTransaction[]): NormalizedTransa
 export async function GET() {
   if (!API_KEY) {
     return NextResponse.json(
-      { success: false, error: 'API_KEY is not configured.' },
+      { success: false, error: 'HULUBEJE_API_KEY is not configured.' },
       { status: 500 }
     );
   }

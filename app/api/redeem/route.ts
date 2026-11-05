@@ -1,9 +1,16 @@
 import { NextResponse } from 'next/server';
 
 const API_URL = 'http://196.191.244.130:33333';
-const API_KEY = '5D5EAFF4-D29A-485B-BDB9-785EF86FFFAE';
+const API_KEY = process.env.HULUBEJE_API_KEY;
 
 export async function POST(request: Request) {
+  if (!API_KEY) {
+    return NextResponse.json(
+      { success: false, error: 'HULUBEJE_API_KEY is not configured.' },
+      { status: 500 }
+    );
+  }
+
   try {
     const body = await request.json();
     const { voucherId, userId } = body;

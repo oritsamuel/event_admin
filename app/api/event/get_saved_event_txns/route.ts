@@ -31,13 +31,23 @@ export async function GET(request: NextRequest) {
   upstreamUrl.searchParams.set('branchId', branchId);
   upstreamUrl.searchParams.set('event', event);
 
-  const apiKey = process.env.API_KEY || process.env.NEXT_PUBLIC_API_KEY;
+  const apiKey = process.env.HULUBEJE_API_KEY;
+
+  if (!apiKey) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: 'HULUBEJE_API_KEY is not configured.',
+      },
+      { status: 500 }
+    );
+  }
 
   try {
     const upstreamResponse = await fetch(upstreamUrl.toString(), {
       method: 'GET',
       headers: {
-        'x-api-key': apiKey || '',
+        'x-api-key': apiKey,
         Accept: 'application/json',
       },
       cache: 'no-store',
