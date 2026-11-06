@@ -175,6 +175,48 @@ body {
   margin-bottom: 0.85rem;
 }
 
+.scan-status-bar {
+  position: absolute;
+  top: 0.65rem;
+  left: 0.65rem;
+  right: 0.65rem;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.6);
+  color: #e2e8f0;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.scan-status-icon {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: #22c55e;
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.9);
+}
+
+.scan-camera-toggle {
+  margin-left: auto;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  padding: 0.32rem 0.7rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.scan-camera-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .scan-video {
   display: block;
   width: 100%;
@@ -232,6 +274,20 @@ body {
   color: #475569;
   font-size: 0.75rem;
   text-align: center;
+}
+
+.scan-manual-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.scan-error-message {
+  margin-top: 0.85rem;
+  color: #9b263c;
+  font-size: 0.72rem;
+  font-weight: 600;
 }
 
 .login-page-shell {
