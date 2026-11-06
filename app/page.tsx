@@ -1,7 +1,6 @@
 "use client";
 
-import { BrowserCodeReader } from '@zxing/browser';
-import { MultiFormatReader } from '@zxing/library';
+import { BrowserQRCodeReader } from '@zxing/browser';
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -146,7 +145,7 @@ export default function EventManagement() {
   const itemsPerPage = 10;
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const readerRef = useRef<BrowserCodeReader | null>(null);
+  const scannerControlsRef = useRef<{ stop: () => void } | null>(null);
 
   useEffect(() => {
     const storedUser = localStorage.getItem('user');
@@ -227,8 +226,12 @@ export default function EventManagement() {
   const uniquePayments = Array.from(new Set(transactions.map(t => t.paymentMethod))).sort();
 
   const stopCamera = () => {
-    BrowserCodeReader.releaseAllStreams();
-    readerRef.current = null;
+    if (scannerControlsRef.current) {
+      scannerControlsRef.current.stop();
+      scannerControlsRef.current = null;
+    }
+
+    BrowserQRCodeReader.releaseAllStreams();
 
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
@@ -283,7 +286,7 @@ export default function EventManagement() {
     }
 
     try {
-      const devices = await BrowserCodeReader.listVideoInputDevices();
+      const devices = await BrowserQRCodeReader.listVideoInputDevices();
       const preferredDevice = devices.find((device) => /back|rear|environment/i.test(device.label || '')) ?? devices[0];
 
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -307,16 +310,15 @@ export default function EventManagement() {
 
       setCameraReady(true);
 
-      const reader = new BrowserCodeReader(new MultiFormatReader());
-      readerRef.current = reader;
-
-      await reader.decodeFromVideoDevice(
+      const reader = new BrowserQRCodeReader();
+      const controls = await reader.decodeFromVideoDevice(
         preferredDevice?.deviceId ?? undefined,
         videoRef.current ?? undefined,
         (result, error) => {
           if (result) {
             const scannedCode = result.getText().trim();
             if (scannedCode) {
+              scannerControlsRef.current = controls;
               stopCamera();
               resolveTicketFromCode(scannedCode);
             }
@@ -328,6 +330,8 @@ export default function EventManagement() {
           }
         },
       );
+
+      scannerControlsRef.current = controls;
     } catch (error) {
       console.error('Camera access error:', error);
       stopCamera();
@@ -341,7 +345,7 @@ export default function EventManagement() {
       const ticket = transactions.find(t => t.id === id);
       if (!ticket) return;
 
-      const res = await fetch('/eventManagement/api/redeem', {
+      const res = await fetch('/api/redeem', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -350,7 +354,18 @@ export default function EventManagement() {
         }),
       });
 
-      const result = await res.json();
+      const contentType = res.headers.get('content-type') || '';
+      const isJson = contentType.includes('application/json');
+
+      const result = isJson ? await res.json() : { success: false, error: 'Unexpected server response.' };
+
+      if (!res.ok && !result.success) {
+        const fallbackText = isJson ? String(result.error || 'Unknown error') : await res.text();
+        console.error('Redemption failed:', fallbackText);
+        alert('Failed to redeem ticket: ' + String(fallbackText || 'Unknown error'));
+        return;
+      }
+
       if (result.success) {
         setTransactions(prev =>
           prev.map(t => t.id === id ? { ...t, status: 'Redeemed' } : t)
