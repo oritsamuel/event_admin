@@ -9,6 +9,7 @@ type TicketTransaction = {
   id: string;
   customerName: string;
   customerContact: string;
+  ticketHolderPhone: string;
   voucherCode: string;
   bookingDateTime: string;
   eventName: string;
@@ -67,6 +68,7 @@ function mapApiTransactionToTicket(transaction: Record<string, unknown>): Ticket
     id: String(transaction.voucherId ?? transaction.id ?? transaction.txn_id ?? transaction.voucherCode ?? 'unknown'),
     customerName: String(transaction.ticketHolder ?? transaction.customerName ?? transaction.customer_name ?? transaction.name ?? 'N/A'),
     customerContact: String(transaction.ticketHolderPhone ?? transaction.customerContact ?? transaction.customer_contact ?? transaction.contact ?? 'N/A'),
+    ticketHolderPhone: String(transaction.ticketHolderPhone ?? transaction.customerContact ?? transaction.customer_contact ?? transaction.contact ?? transaction.paymentPhone ?? transaction.payment_phone ?? 'N/A'),
     voucherCode: String(transaction.voucherCode ?? transaction.voucher_code ?? transaction.code ?? 'N/A'),
     bookingDateTime: String(transaction.issuedDate ?? transaction.bookingDateTime ?? transaction.booking_date ?? transaction.createdDate ?? new Date().toISOString()),
     eventName: String(transaction.eventName ?? transaction.event_name ?? transaction.event ?? 'N/A'),
@@ -235,16 +237,20 @@ export default function EventManagement() {
       return '';
     }
 
-    const compact = trimmed.replace(/\s+/g, ' ');
+    const compact = trimmed
+      .replace(/\s+/g, '')
+      .replace(/[-()]/g, '')
+      .replace(/^\+/, '');
+
     const candidates = [
       compact,
-      compact.replace(/^.*?(?:voucher(?:[_\s-]?code)?|ticket(?:[_\s-]?id)?|code)[\s:=]+/i, ''),
-      compact.replace(/^[^A-Za-z0-9-]+|[^A-Za-z0-9-]+$/g, ''),
+      trimmed.replace(/^[^A-Za-z0-9+]+|[^A-Za-z0-9+]+$/g, ''),
+      trimmed.replace(/^.*?(?:ticket(?:[_\s-]?holder)?(?:[_\s-]?phone)?|phone|contact)[\s:=]+/i, ''),
     ];
 
     return candidates
       .map((candidate) => candidate.replace(/^['\"]+|['\"]+$/g, '').trim())
-      .find((candidate) => candidate.length > 0 && /[A-Za-z0-9]/.test(candidate)) ?? '';
+      .find((candidate) => candidate.length > 0 && /[0-9]/.test(candidate)) ?? '';
   };
 
   const lookupTicketByValue = (value: string) => {
@@ -254,9 +260,12 @@ export default function EventManagement() {
     }
 
     return transactions.find((ticket) => {
+      const ticketHolderPhoneMatch = normalizeVoucherLookup(ticket.ticketHolderPhone) === normalized;
+      const customerContactMatch = normalizeVoucherLookup(ticket.customerContact) === normalized;
+      const paymentPhoneMatch = normalizeVoucherLookup(ticket.paymentPhone) === normalized;
       const idMatch = ticket.id.toLowerCase() === normalized.toLowerCase();
       const voucherMatch = ticket.voucherCode.toLowerCase() === normalized.toLowerCase();
-      return idMatch || voucherMatch;
+      return ticketHolderPhoneMatch || customerContactMatch || paymentPhoneMatch || idMatch || voucherMatch;
     }) ?? null;
   };
 
@@ -299,13 +308,13 @@ export default function EventManagement() {
 
     const ticket = lookupTicketByValue(value);
     if (!value || !normalizeVoucherLookup(value)) {
-      setScanError('Enter or scan a ticket ID or voucher code.');
+      setScanError('Enter or scan a valid ticket holder phone number.');
       setIsLookupLoading(false);
       return false;
     }
 
     if (!ticket) {
-      setScanError('No ticket was found for that QR code or voucher code.');
+      setScanError('No ticket was found for that phone number.');
       setIsLookupLoading(false);
       return false;
     }
@@ -321,7 +330,7 @@ export default function EventManagement() {
 
   const startCameraScan = async (preferredFacingMode: 'user' | 'environment' = cameraFacingMode) => {
     if (!navigator.mediaDevices?.getUserMedia) {
-      setScanError('This browser does not support camera scanning. Please use the voucher code lookup instead.');
+      setScanError('This browser does not support camera scanning. Please use the phone lookup instead.');
       setCameraReady(false);
       return;
     }
@@ -333,7 +342,7 @@ export default function EventManagement() {
       setAvailableCameras(devices);
 
       if (devices.length === 0) {
-        setScanError('No camera is available on this device. Please enter the voucher code manually.');
+        setScanError('No camera is available on this device. Please enter the ticket holder phone manually.');
         setCameraReady(false);
         return;
       }
@@ -409,7 +418,7 @@ export default function EventManagement() {
     } catch (error) {
       console.error('Camera access error:', error);
       stopCamera();
-      setScanError('Camera access was denied or is unavailable. Please allow camera permission or use the manual voucher lookup instead.');
+      setScanError('Camera access was denied or is unavailable. Please allow camera permission or use the manual phone lookup instead.');
       setCameraReady(false);
     }
   };
@@ -545,14 +554,14 @@ export default function EventManagement() {
                 </div>
                 {!cameraReady && (
                   <div className="scan-placeholder">
-                    Camera preview unavailable. Enter the voucher code manually.
+                    Camera preview unavailable. Enter the ticket holder phone manually.
                   </div>
                 )}
               </div>
 
               <p className="scan-instructions">Position the QR code inside the frame.</p>
 
-              <label className="filter-label block text-left">Voucher Code</label>
+              <label className="filter-label block text-left">Ticket Holder Phone</label>
               <input
                 value={scanValue}
                 onChange={event => setScanValue(event.target.value)}
@@ -561,7 +570,7 @@ export default function EventManagement() {
                     resolveTicketFromCode(scanValue);
                   }
                 }}
-                placeholder="Enter voucher code or QR value"
+                placeholder="Enter phone number or scanned QR value"
                 className="filter-search mt-2 w-full"
               />
 
