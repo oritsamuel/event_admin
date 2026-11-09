@@ -149,9 +149,10 @@ export default function EventManagement() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const scannerControlsRef = useRef<{ stop: () => void } | null>(null);
-  const launchTicketRef = useRef(false);
+  const activeScanRequestRef = useRef<AbortController | null>(null);
+  const scanAttemptIdRef = useRef(0);
+  const lastScannedQrRef = useRef('');
 
   useEffect(() => {
     const storedUser = localStorage.getItem('user');
@@ -269,6 +270,10 @@ export default function EventManagement() {
     }) ?? null;
   };
 
+  const openTicketDetails = (ticket: TicketTransaction) => {
+    setSelectedTicket(ticket);
+  };
+
   const stopCamera = () => {
     if (scannerControlsRef.current) {
       try {
@@ -281,21 +286,19 @@ export default function EventManagement() {
 
     BrowserQRCodeReader.releaseAllStreams();
 
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-
     if (videoRef.current) {
       videoRef.current.pause();
       videoRef.current.srcObject = null;
     }
 
     setCameraReady(false);
-    launchTicketRef.current = false;
   };
 
   const closeScanModal = () => {
+    scanAttemptIdRef.current += 1;
+    activeScanRequestRef.current?.abort();
+    activeScanRequestRef.current = null;
+    lastScannedQrRef.current = '';
     setIsScanOpen(false);
     setScanValue('');
     setScanError('');
@@ -319,13 +322,70 @@ export default function EventManagement() {
       return false;
     }
 
-    setSelectedTicket(ticket);
+    openTicketDetails(ticket);
     setIsScanOpen(false);
     setScanValue('');
     setScanError('');
     setIsLookupLoading(false);
     stopCamera();
     return true;
+  };
+
+  const handleScannedQr = async (cipherText: string) => {
+    const rawQr = cipherText.trim();
+    if (!rawQr) {
+      setScanError('The QR code does not contain readable text. Please try again.');
+      return;
+    }
+
+    if (activeScanRequestRef.current || lastScannedQrRef.current === rawQr) {
+      return;
+    }
+
+    lastScannedQrRef.current = rawQr;
+    const attemptId = ++scanAttemptIdRef.current;
+    const controller = new AbortController();
+    activeScanRequestRef.current = controller;
+    setIsLookupLoading(true);
+    setScanError('');
+
+    try {
+      const response = await fetch('/api/event/scan-ticket', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cipherText: rawQr }),
+        signal: controller.signal,
+      });
+      const result = await response.json().catch(() => null) as {
+        success?: boolean;
+        data?: Record<string, unknown>;
+        error?: string;
+      } | null;
+
+      if (attemptId !== scanAttemptIdRef.current) {
+        return;
+      }
+
+      if (!response.ok || !result?.success || !result.data) {
+        setScanError(result?.error || 'Unable to retrieve the ticket for this QR code.');
+        return;
+      }
+
+      openTicketDetails(mapApiTransactionToTicket(result.data));
+      setIsScanOpen(false);
+      setScanValue('');
+      setScanError('');
+      stopCamera();
+    } catch (error) {
+      if (attemptId === scanAttemptIdRef.current && !(error instanceof DOMException && error.name === 'AbortError')) {
+        setScanError('Could not decrypt the QR code or retrieve its ticket. Please try again.');
+      }
+    } finally {
+      if (attemptId === scanAttemptIdRef.current) {
+        activeScanRequestRef.current = null;
+        setIsLookupLoading(false);
+      }
+    }
   };
 
   const startCameraScan = async (preferredFacingMode: 'user' | 'environment' = cameraFacingMode) => {
@@ -347,65 +407,20 @@ export default function EventManagement() {
         return;
       }
 
-      const preferredDevice = devices.find((device) => {
-        const label = device.label || '';
-        const matchesFacingMode = preferredFacingMode === 'user'
-          ? /front|user|selfie/i.test(label)
-          : /back|rear|environment|world/i.test(label);
-        return matchesFacingMode;
-      }) ?? devices[0];
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          deviceId: preferredDevice ? { exact: preferredDevice.deviceId } : undefined,
-          facingMode: { ideal: preferredFacingMode },
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-        },
-        audio: false,
-      });
-
-      streamRef.current = stream;
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.muted = true;
-        videoRef.current.playsInline = true;
-        await videoRef.current.play();
-      }
-
-      setCameraReady(true);
-      setScanError('');
-
       const reader = new BrowserQRCodeReader();
-      const controls = await reader.decodeFromVideoDevice(
-        preferredDevice?.deviceId ?? undefined,
+      const controls = await reader.decodeFromConstraints(
+        {
+          video: {
+            facingMode: { ideal: preferredFacingMode },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: false,
+        },
         videoRef.current ?? undefined,
         (result, error) => {
           if (result) {
-            const scannedCode = normalizeVoucherLookup(result.getText());
-            if (!scannedCode) {
-              setScanError('The scanned QR code could not be read. Please try again.');
-              return;
-            }
-
-            if (launchTicketRef.current) {
-              return;
-            }
-
-            launchTicketRef.current = true;
-            const matchedTicket = lookupTicketByValue(scannedCode);
-            if (!matchedTicket) {
-              launchTicketRef.current = false;
-              setScanError('No ticket was found for that QR code.');
-              return;
-            }
-
-            setSelectedTicket(matchedTicket);
-            setIsScanOpen(false);
-            setScanValue('');
-            setScanError('');
-            stopCamera();
+            void handleScannedQr(result.getText());
           }
 
           if (error && !(error.name === 'NotFoundException')) {
@@ -415,6 +430,8 @@ export default function EventManagement() {
       );
 
       scannerControlsRef.current = controls;
+      setCameraReady(true);
+      setScanError('');
     } catch (error) {
       console.error('Camera access error:', error);
       stopCamera();
@@ -482,6 +499,10 @@ export default function EventManagement() {
   }, []);
 
   const openScanModal = () => {
+    scanAttemptIdRef.current += 1;
+    activeScanRequestRef.current?.abort();
+    activeScanRequestRef.current = null;
+    lastScannedQrRef.current = '';
     setScanValue('');
     setScanError('');
     setIsScanOpen(true);
@@ -541,8 +562,8 @@ export default function EventManagement() {
               <div className="scan-camera-shell">
                 <div className="scan-status-bar">
                   <span className="scan-status-icon" aria-hidden="true" />
-                  {cameraReady ? 'Scanning...' : 'Camera unavailable'}
-                  <button type="button" className="scan-camera-toggle" onClick={switchCamera} disabled={availableCameras.length <= 1}>
+                  {isLookupLoading ? 'Looking up ticket...' : cameraReady ? 'Scanning...' : 'Camera unavailable'}
+                  <button type="button" className="scan-camera-toggle" onClick={switchCamera} disabled={availableCameras.length <= 1 || isLookupLoading}>
                     {cameraFacingMode === 'environment' ? 'Use Front Camera' : 'Use Rear Camera'}
                   </button>
                 </div>
@@ -560,6 +581,7 @@ export default function EventManagement() {
               </div>
 
               <p className="scan-instructions">Position the QR code inside the frame.</p>
+              {isLookupLoading && <p className="scan-instructions" role="status" aria-live="polite">Decrypting QR code and retrieving ticket...</p>}
 
               <label className="filter-label block text-left">Ticket Holder Phone</label>
               <input
@@ -818,7 +840,7 @@ export default function EventManagement() {
                         <td>{getStatusBadge(txn.status)}</td>
                         <td>
                           <div className="action-cell">
-                            <button className="btn btn-view" onClick={() => setSelectedTicket(txn)}>View</button>
+                            <button className="btn btn-view" onClick={() => openTicketDetails(txn)}>View</button>
                           </div>
                         </td>
                       </tr>

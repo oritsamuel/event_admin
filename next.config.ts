@@ -4,8 +4,10 @@ const nextConfig: NextConfig = {
   /* config options here */
   experimental: {
     agentFeedback: true,
-  },
-
+  }, 
+  allowedDevOrigins: [
+    "192.168.56.1:3000",
+  ],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
@@ -19,4 +21,3 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
-

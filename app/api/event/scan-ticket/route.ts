@@ -1,0 +1,124 @@
+import { NextResponse } from 'next/server';
+
+const API_URL = 'https://v7-hulubeje.cnetcommerce.com/api/event/get_saved_event_txns';
+const API_KEY = process.env.HULUBEJE_API_KEY;
+const QR_DECRYPTION_PASSWORD = process.env.QR_DECRYPTION_PASSWORD ?? 'MAKV2SPBNI992121';
+
+async function decryptQr(cipherText: string, password: string) {
+  const parts = cipherText.trim().split(',');
+  const payload = parts.length > 1 ? parts[parts.length - 1] : parts[0];
+  const binary = atob(payload);
+  const data = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+
+  if (data.length < 28) {
+    throw new Error('Invalid QR ciphertext');
+  }
+
+  const keyBytes = new TextEncoder().encode(password);
+  if (keyBytes.length !== 16) {
+    throw new Error('Invalid QR decryption key');
+  }
+
+  const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['decrypt']);
+  const plaintext = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: data.slice(0, 12), tagLength: 128 },
+    key,
+    data.slice(12),
+  );
+
+  return new TextDecoder().decode(plaintext);
+}
+
+function getTransactions(payload: unknown): Record<string, unknown>[] {
+  if (!payload || typeof payload !== 'object') {
+    return [];
+  }
+
+  const response = payload as Record<string, unknown>;
+  const list = [response.data, response.items, response.transactions, response.result]
+    .find((value) => Array.isArray(value));
+
+  return Array.isArray(list)
+    ? list.filter((value): value is Record<string, unknown> => !!value && typeof value === 'object')
+    : [];
+}
+
+export async function POST(request: Request) {
+  if (!API_KEY) {
+    return NextResponse.json({ success: false, error: 'Ticket lookup is not configured.' }, { status: 500 });
+  }
+
+  let cipherText: unknown;
+  try {
+    const body = await request.json() as { cipherText?: unknown };
+    cipherText = body.cipherText;
+  } catch {
+    return NextResponse.json({ success: false, error: 'Invalid QR scan request.' }, { status: 400 });
+  }
+
+  if (typeof cipherText !== 'string' || !cipherText.trim()) {
+    return NextResponse.json({ success: false, error: 'No QR code content was received.' }, { status: 400 });
+  }
+
+  let fields: string[];
+  try {
+    fields = (await decryptQr(cipherText, QR_DECRYPTION_PASSWORD)).trim().split(',').map((field) => field.trim());
+  } catch {
+    return NextResponse.json(
+      { success: false, error: 'The QR code could not be decrypted. Check that it is valid and the decryption password is configured correctly.' },
+      { status: 400 },
+    );
+  }
+
+  const [prefix, voucherCode, companyId, branchId] = fields;
+  if (
+    fields.length !== 4 ||
+    !prefix ||
+    !voucherCode ||
+    /[\u0000-\u001F,]/.test(voucherCode) ||
+    !/^\d+$/.test(companyId || '') ||
+    !/^\d+$/.test(branchId || '') ||
+    Number(companyId) <= 0 ||
+    Number(branchId) <= 0
+  ) {
+    return NextResponse.json({ success: false, error: 'The decrypted QR data has an invalid format.' }, { status: 400 });
+  }
+
+  const upstreamUrl = new URL(API_URL);
+  upstreamUrl.searchParams.set('company', companyId);
+  upstreamUrl.searchParams.set('branchId', branchId);
+
+  try {
+    const response = await fetch(upstreamUrl, {
+      method: 'GET',
+      headers: { 'x-api-key': API_KEY, Accept: 'application/json' },
+      cache: 'no-store',
+    });
+
+    if (!response.ok) {
+      return NextResponse.json({ success: false, error: 'Could not retrieve ticket information from the event service.' }, { status: 502 });
+    }
+
+    const payload: unknown = await response.json();
+    if (
+      payload &&
+      typeof payload === 'object' &&
+      ('success' in payload && payload.success === false || 'isSuccessful' in payload && payload.isSuccessful === false)
+    ) {
+      return NextResponse.json({ success: false, error: 'The event service could not retrieve these transactions.' }, { status: 502 });
+    }
+
+    const matchingTransaction = getTransactions(payload).find((transaction) => {
+      const code = String(transaction.voucherCode ?? transaction.voucher_code ?? transaction.code ?? '').trim();
+      return code.toLowerCase() === voucherCode.toLowerCase();
+    });
+
+    if (!matchingTransaction) {
+      return NextResponse.json({ success: false, error: 'No ticket was found for this voucher code.' }, { status: 404 });
+    }
+
+    return NextResponse.json({ success: true, data: matchingTransaction });
+  } catch {
+    return NextResponse.json({ success: false, error: 'Could not reach the event service. Please try again.' }, { status: 502 });
+  }
+}
