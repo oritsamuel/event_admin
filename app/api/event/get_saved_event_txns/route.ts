@@ -1,5 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+const API_URL = 'http://196.191.244.136:7012/api/VwEcommerceOrderView/dynamic';
+
+function getValue(item: Record<string, unknown>, ...keys: string[]) {
+  for (const key of keys) {
+    const actualKey = Object.keys(item).find((candidate) => candidate.toLowerCase() === key.toLowerCase());
+    if (actualKey && item[actualKey] !== null && item[actualKey] !== undefined) {
+      return item[actualKey];
+    }
+  }
+  return undefined;
+}
+
 function buildSummary(transactions: Array<Record<string, unknown>>) {
   const totalRevenue = transactions.reduce((sum, transaction) => sum + (Number(transaction.totalAmount ?? transaction.totalPrice ?? 0) || 0), 0);
   const totalBookings = transactions.reduce((sum, transaction) => sum + (Number(transaction.quantity ?? transaction.qty ?? 1) || 0), 0);
@@ -20,87 +32,82 @@ function buildSummary(transactions: Array<Record<string, unknown>>) {
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
-  const company = searchParams.get('company') ?? '813804';
-  const branchId = searchParams.get('branchId') ?? '121';
-  const event = searchParams.get('event') ?? '3';
+  const branchId = searchParams.get('branchId') ?? '41810';
 
-  const upstreamUrl = new URL(
-    'https://v7-hulubeje.cnetcommerce.com/api/event/get_saved_event_txns'
-  );
-  upstreamUrl.searchParams.set('company', company);
-  upstreamUrl.searchParams.set('branchId', branchId);
-  upstreamUrl.searchParams.set('event', event);
-
-  const apiKey = process.env.HULUBEJE_API_KEY;
-
-  if (!apiKey) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'HULUBEJE_API_KEY is not configured.',
-      },
-      { status: 500 }
-    );
-  }
+  const upstreamUrl = new URL(API_URL);
+  upstreamUrl.searchParams.set('voucherDefinition', '444');
+  upstreamUrl.searchParams.set('TrxTypeId', '1990');
+  upstreamUrl.searchParams.set('OriginConsigneeUnitId', branchId);
+  const start = searchParams.get('start');
+  const end = searchParams.get('end');
+  if (start) upstreamUrl.searchParams.set(':IssuedDate', start);
+  if (end) upstreamUrl.searchParams.set('IssuedDate:', end);
 
   try {
     const upstreamResponse = await fetch(upstreamUrl.toString(), {
       method: 'GET',
-      headers: {
-        'x-api-key': apiKey,
-        Accept: 'application/json',
-      },
+      headers: { Accept: 'application/json' },
       cache: 'no-store',
     });
 
     const responseText = await upstreamResponse.text();
-    const contentType = upstreamResponse.headers.get('content-type') || 'application/json';
 
     if (!upstreamResponse.ok) {
       return NextResponse.json(
         {
           success: false,
-          error: responseText || 'Failed to fetch event transactions',
+          error: responseText || `Event transactions request failed with HTTP ${upstreamResponse.status}${upstreamResponse.statusText ? ` ${upstreamResponse.statusText}` : ''}.`,
         },
         { status: upstreamResponse.status }
       );
     }
 
-    const payload = JSON.parse(responseText || '{}');
-    const rawTransactions = Array.isArray(payload?.data) ? payload.data : [];
-    const normalizedTransactions = rawTransactions.map((item: Record<string, unknown>) => ({
+    const payload: unknown = JSON.parse(responseText || 'null');
+    if (
+      payload &&
+      typeof payload === 'object' &&
+      !Array.isArray(payload) &&
+      ('success' in payload && payload.success === false || 'isSuccessful' in payload && payload.isSuccessful === false)
+    ) {
+      const error = 'error' in payload ? String(payload.error) : 'The transactions service reported a failure.';
+      return NextResponse.json({ success: false, error }, { status: 502 });
+    }
+
+    const responsePayload = payload && typeof payload === 'object' ? payload as Record<string, unknown> : null;
+    const rawTransactions = Array.isArray(payload)
+      ? payload
+      : [responsePayload?.data, responsePayload?.items, responsePayload?.transactions, responsePayload?.result]
+        .find((value) => Array.isArray(value)) ?? [];
+    const normalizedTransactions = rawTransactions
+      .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+      .map((item) => ({
       ...item,
-      customerName: item.ticketHolder ?? item.customerName ?? item.name ?? 'N/A',
-      customerContact: item.ticketHolderPhone ?? item.customerContact ?? item.contact ?? 'N/A',
-      voucherCode: item.voucherCode ?? item.voucher_code ?? 'N/A',
-      bookingDateTime: item.issuedDate ?? item.bookingDateTime ?? item.booking_date ?? new Date().toISOString(),
-      eventName: item.eventName ?? item.event_name ?? 'N/A',
-      eventOrganizer: item.eventOrganizerName ?? item.eventOrganizer ?? 'N/A',
-      eventDateTime: item.eventStartDate ?? item.eventDateTime ?? item.event_date ?? new Date().toISOString(),
-      paymentPhone: item.ticketHolderPhone ?? item.paymentPhone ?? item.payment_phone ?? 'N/A',
-      paymentMethod: item.paymentMethod ?? item.payment_method ?? 'Unknown',
-      paymentReference: item.paymentReference ?? item.payment_ref ?? 'N/A',
-      totalPrice: Number(item.totalAmount ?? item.totalPrice ?? item.total ?? 0) || 0,
-      quantity: Number(item.quantity ?? item.qty ?? 1) || 1,
-      status: String(item.status ?? item.state ?? 'Booked'),
-      ticketType: String(item.ticketType ?? item.ticket_type ?? 'Regular'),
-      invitedToName: item.invitedToName ?? '',
-      invitedContact: item.invitedContact ?? '',
-      id: String(item.voucherId ?? item.id ?? item.txn_id ?? item.voucherCode ?? 'unknown'),
+      customerName: getValue(item, 'ticketHolder', 'customerName', 'customer_name', 'consigneeName', 'name') ?? 'N/A',
+      customerContact: getValue(item, 'ticketHolderPhone', 'customerContact', 'customer_contact', 'contact', 'phone') ?? 'N/A',
+      voucherCode: getValue(item, 'voucherCode', 'voucher_code', 'code') ?? 'N/A',
+      bookingDateTime: getValue(item, 'issuedDate', 'bookingDateTime', 'booking_date', 'createdDate') ?? new Date().toISOString(),
+      eventName: getValue(item, 'eventName', 'event_name', 'event') ?? 'N/A',
+      eventOrganizer: getValue(item, 'eventOrganizerName', 'eventOrganizer', 'organizer_name', 'organizer') ?? 'N/A',
+      eventDateTime: getValue(item, 'eventStartDate', 'eventDateTime', 'event_date') ?? new Date().toISOString(),
+      paymentPhone: getValue(item, 'ticketHolderPhone', 'paymentPhone', 'payment_phone', 'phone') ?? 'N/A',
+      paymentMethod: getValue(item, 'paymentMethod', 'payment_method', 'paymentMethodDesc') ?? 'Unknown',
+      paymentReference: getValue(item, 'paymentReference', 'payment_ref', 'paymentRefNumber', 'reference') ?? 'N/A',
+      totalPrice: Number(getValue(item, 'totalAmount', 'totalPrice', 'grandTotal', 'total', 'price') ?? 0) || 0,
+      quantity: Number(getValue(item, 'quantity', 'qty') ?? 1) || 1,
+      status: String(getValue(item, 'status', 'state', 'statusName', 'lastStateDesc') ?? 'Booked'),
+      ticketType: String(getValue(item, 'ticketType', 'ticket_type') ?? 'Regular'),
+      invitedToName: getValue(item, 'invitedToName', 'invited_name') ?? '',
+      invitedContact: getValue(item, 'invitedContact', 'invited_contact') ?? '',
+      id: String(getValue(item, 'voucherId', 'id', 'txn_id', 'voucherCode') ?? 'unknown'),
     }));
 
     return NextResponse.json(
       {
-        success: payload?.isSuccessful ?? true,
+        success: true,
         data: normalizedTransactions,
         summary: buildSummary(normalizedTransactions),
       },
-      {
-        status: 200,
-        headers: {
-          'content-type': contentType,
-        },
-      }
+      { status: 200 }
     );
   } catch (error) {
     return NextResponse.json(

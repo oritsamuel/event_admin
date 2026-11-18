@@ -163,7 +163,7 @@ export default function EventManagement() {
 
     async function fetchTransactions() {
       try {
-        const res = await fetch(`/api/event/get_saved_event_txns?company=813804&branchId=121&event=3&t=${Date.now()}`);
+        const res = await fetch(`/api/event/get_saved_event_txns?branchId=41810&t=${Date.now()}`);
         const payload = await res.json();
 
         const isSuccessfulResponse =
