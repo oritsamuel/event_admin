@@ -38,16 +38,26 @@ export default function ReportsPage() {
   const [search, setSearch] = useState<string>("");
 
   useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    if (!storedUser) {
-      router.push('/login');
-      return;
-    }
-
     let mounted = true;
+
     (async () => {
+      const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
+      if (!sessionResponse.ok) {
+        router.replace('/login');
+        return;
+      }
+
+      const session = await sessionResponse.json();
+      const company = String(session.companyId ?? '');
+      const branchId = String(session.branchCode ?? session.branchId ?? '');
+      if (!company || !branchId) {
+        setError('Company or branch assignment is missing from the authenticated session.');
+        setLoading(false);
+        return;
+      }
+
       try {
-        const res = await fetch("/eventManagement/api/transactions");
+        const res = await fetch(`/api/event/get_saved_event_txns?company=${encodeURIComponent(company)}&branchId=${encodeURIComponent(branchId)}&t=${Date.now()}`);
         if (!res.ok) throw new Error("Failed to fetch transactions");
         const json = await res.json();
         if (!mounted) return;

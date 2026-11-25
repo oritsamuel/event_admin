@@ -1,6 +1,7 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { COOKIE_NAME, decodeSession } from '../../../lib/auth-session';
 
-const API_URL = 'https://v7-hulubeje.cnetcommerce.com/api/event/get_saved_event_txns?company=813804&branchId=121&event=3';
+const API_URL = 'https://v7-hulubeje.cnetcommerce.com/api/event/get_saved_event_txns';
 const API_KEY = process.env.HULUBEJE_API_KEY;
 
 type RawTransaction = Record<string, unknown>;
@@ -72,7 +73,21 @@ function normalizeTransactions(transactions: RawTransaction[]): NormalizedTransa
   }));
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const session = decodeSession(request.cookies.get(COOKIE_NAME)?.value);
+  if (!session) {
+    return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+  }
+
+  const company = session.companyId;
+  const branchId = session.branchCode ?? session.branchId;
+  if (!company || !branchId) {
+    return NextResponse.json(
+      { success: false, error: 'Company and branch assignment are required.' },
+      { status: 403 }
+    );
+  }
+
   if (!API_KEY) {
     return NextResponse.json(
       { success: false, error: 'HULUBEJE_API_KEY is not configured.' },
@@ -81,7 +96,11 @@ export async function GET() {
   }
 
   try {
-    const response = await fetch(API_URL, {
+    const upstreamUrl = new URL(API_URL);
+    upstreamUrl.searchParams.set('company', company);
+    upstreamUrl.searchParams.set('branchId', branchId);
+
+    const response = await fetch(upstreamUrl, {
       method: 'GET',
       headers: {
         'x-api-key': API_KEY,

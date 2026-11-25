@@ -1,9 +1,31 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { COOKIE_NAME, decodeSession } from '../../../lib/auth-session';
 
 const API_URL = 'http://196.191.244.130:33333';
 const API_KEY = process.env.HULUBEJE_API_KEY;
 
-export async function POST(request: Request) {
+function scalarUserId(user: Record<string, unknown>) {
+  const keys = ['id', 'userId', 'userID', 'adminId', 'accountId'];
+  for (const [key, value] of Object.entries(user)) {
+    if (keys.some((wanted) => wanted.toLowerCase() === key.toLowerCase()) && value !== null && value !== undefined) {
+      return String(value);
+    }
+  }
+  throw new Error('Authenticated user ID is missing from the login response.');
+}
+
+export async function POST(request: NextRequest) {
+  const session = decodeSession(request.cookies.get(COOKIE_NAME)?.value);
+  if (!session) {
+    return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+  }
+
+  const company = session.companyId;
+  const branchId = session.branchCode ?? session.branchId;
+  if (!company || !branchId) {
+    return NextResponse.json({ success: false, error: 'Company and branch assignment are required.' }, { status: 403 });
+  }
+
   if (!API_KEY) {
     return NextResponse.json(
       { success: false, error: 'HULUBEJE_API_KEY is not configured.' },
@@ -13,18 +35,28 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { voucherId, userId } = body;
+    const { voucherId } = body as { voucherId?: unknown };
 
-    if (!voucherId || !userId) {
+    if ((typeof voucherId !== 'string' && typeof voucherId !== 'number') || String(voucherId).trim() === '') {
       return NextResponse.json(
-        { success: false, error: 'Missing required fields: voucherId, userId' },
+        { success: false, error: 'Missing required field: voucherId' },
         { status: 400 }
+      );
+    }
+
+    let actorId: string;
+    try {
+      actorId = scalarUserId(session.user);
+    } catch (error) {
+      return NextResponse.json(
+        { success: false, error: error instanceof Error ? error.message : 'Authenticated user ID is unavailable.' },
+        { status: 403 }
       );
     }
 
     try {
       const response = await fetch(
-        `${API_URL}/api/event/redeem_event_ticket?company=813804&branchId=121&voucherId=${voucherId}&userId=${userId}`,
+        `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(company)}&branchId=${encodeURIComponent(branchId)}&voucherId=${encodeURIComponent(voucherId)}&userId=${encodeURIComponent(actorId)}`,
         {
           method: 'GET',
           headers: {
@@ -36,29 +68,20 @@ export async function POST(request: Request) {
 
       if (response.ok) {
         const redeemResult = await response.json();
-        console.log('Redemption result:', redeemResult);
-        return NextResponse.json({
-          success: true,
-          data: redeemResult,
-        });
+        return NextResponse.json({ success: true, data: redeemResult });
       }
 
       const errorText = await response.text();
-      console.warn(`Redeem API returned ${response.status}: ${response.statusText}`, errorText);
+      return NextResponse.json(
+        { success: false, error: errorText || `Redemption failed with HTTP ${response.status}.` },
+        { status: response.status || 502 }
+      );
     } catch (upstreamError) {
-      console.warn('Redeem API unavailable; using frontend fallback.', upstreamError);
+      return NextResponse.json(
+        { success: false, error: upstreamError instanceof Error ? upstreamError.message : 'Redemption service unavailable.' },
+        { status: 502 }
+      );
     }
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        id: String(voucherId),
-        redeemed: true,
-        fallback: true,
-        message: 'Redemption accepted in local fallback mode.',
-      },
-      warning: 'Backend is temporarily unavailable; ticket was marked as redeemed locally.',
-    });
   } catch (error) {
     console.error('Failed to redeem ticket:', error);
     return NextResponse.json(

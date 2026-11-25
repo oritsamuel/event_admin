@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { COOKIE_NAME, decodeSession } from '../../../../lib/auth-session';
 
-const API_URL = 'http://196.191.244.136:7012/api/VwEcommerceOrderView/dynamic';
+const API_URL = 'http://196.191.244.136:8090/api/event/get_saved_event_txns';
+const API_KEY = process.env.HULUBEJE_API_KEY;
 
 function getValue(item: Record<string, unknown>, ...keys: string[]) {
   for (const key of keys) {
@@ -31,13 +33,39 @@ function buildSummary(transactions: Array<Record<string, unknown>>) {
 }
 
 export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const branchId = searchParams.get('branchId') ?? '41810';
+  const session = decodeSession(request.cookies.get(COOKIE_NAME)?.value);
+  if (!session) {
+    return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+  }
+
+  const company = session.companyId;
+  const branchId = session.branchCode ?? session.branchId;
+
+  if (!company || !branchId) {
+    return NextResponse.json(
+      { success: false, error: 'Company and branch assignment are required.' },
+      { status: 403 }
+    );
+  }
+
+  if (!session.token) {
+    return NextResponse.json(
+      { success: false, error: 'The login session has no API token. Please sign in again.' },
+      { status: 401 }
+    );
+  }
+
+  if (!API_KEY) {
+    return NextResponse.json(
+      { success: false, error: 'HULUBEJE_API_KEY is not configured.' },
+      { status: 500 }
+    );
+  }
 
   const upstreamUrl = new URL(API_URL);
-  upstreamUrl.searchParams.set('voucherDefinition', '444');
-  upstreamUrl.searchParams.set('TrxTypeId', '1990');
-  upstreamUrl.searchParams.set('OriginConsigneeUnitId', branchId);
+  upstreamUrl.searchParams.set('company', company);
+  upstreamUrl.searchParams.set('branchId', branchId);
+  const { searchParams } = new URL(request.url);
   const start = searchParams.get('start');
   const end = searchParams.get('end');
   if (start) upstreamUrl.searchParams.set(':IssuedDate', start);
@@ -46,7 +74,11 @@ export async function GET(request: NextRequest) {
   try {
     const upstreamResponse = await fetch(upstreamUrl.toString(), {
       method: 'GET',
-      headers: { Accept: 'application/json' },
+      headers: {
+        Accept: 'application/json',
+        'x-api-key': API_KEY,
+        Authorization: `Bearer ${session.token}`,
+      },
       cache: 'no-store',
     });
 

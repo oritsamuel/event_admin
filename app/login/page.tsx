@@ -3,34 +3,52 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-const DEFAULT_USERNAME = "admin";
-const DEFAULT_PASSWORD = "admin123";
-
 export default function LoginPage() {
   const router = useRouter();
-  const [username, setUsername] = useState(DEFAULT_USERNAME);
-  const [password, setPassword] = useState(DEFAULT_PASSWORD);
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [password, setPassword] = useState("");
+  const [companyId, setCompanyId] = useState("");
+  const [branchId, setBranchId] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      router.push("/");
-    }
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then((response) => {
+        if (response.ok) router.replace("/");
+      })
+      .catch(() => undefined);
   }, [router]);
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setError("");
+    setIsSubmitting(true);
 
-    if (username.trim() === DEFAULT_USERNAME && password === DEFAULT_PASSWORD) {
-      localStorage.setItem("user", username.trim());
-      setError("");
-      router.push("/");
-      return;
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phoneNumber: phoneNumber.trim(),
+          password,
+          companyId: companyId.trim(),
+          branchId: branchId.trim(),
+        }),
+      });
+      const result = await response.json();
+
+      if (!response.ok || result.success !== true) {
+        throw new Error(result.error || "Unable to sign in. Check your phone number and password.");
+      }
+
+      router.replace("/");
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Unable to sign in. Please try again.");
+    } finally {
+      setIsSubmitting(false);
     }
-
-    setError("Invalid username or password.");
   };
 
   return (
@@ -63,13 +81,39 @@ export default function LoginPage() {
           <p>Sign in to your Hulubeje account</p>
 
           <form onSubmit={handleSubmit} className="login-form">
-            <label className="login-field-label" htmlFor="username">Phone number</label>
+            <label className="login-field-label" htmlFor="phone-number">Phone number</label>
             <input
-              id="username"
+              id="phone-number"
+              type="tel"
+              autoComplete="tel"
+              value={phoneNumber}
+              onChange={(event) => setPhoneNumber(event.target.value)}
+              placeholder="Enter your phone number"
+              required
+            />
+
+            <label className="login-field-label" htmlFor="company-id">Company ID</label>
+            <input
+              id="company-id"
               type="text"
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              placeholder="0929437896"
+              inputMode="numeric"
+              autoComplete="off"
+              value={companyId}
+              onChange={(event) => setCompanyId(event.target.value)}
+              placeholder="Enter your company ID"
+              required
+            />
+
+            <label className="login-field-label" htmlFor="branch-id">Branch ID</label>
+            <input
+              id="branch-id"
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              value={branchId}
+              onChange={(event) => setBranchId(event.target.value)}
+              placeholder="Enter your branch ID"
+              required
             />
 
             <label className="login-field-label" htmlFor="password">Password</label>
@@ -77,9 +121,11 @@ export default function LoginPage() {
               <input
                 id="password"
                 type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder="••••••"
+                placeholder="Enter your password"
+                required
               />
               <button
                 type="button"
@@ -91,9 +137,11 @@ export default function LoginPage() {
               </button>
             </div>
 
-            {error && <p className="login-error">{error}</p>}
+            {error && <p className="login-error" role="alert">{error}</p>}
 
-            <button type="submit" className="login-submit-button">Sign In</button>
+            <button type="submit" className="login-submit-button" disabled={isSubmitting}>
+              {isSubmitting ? "Signing in..." : "Sign In"}
+            </button>
           </form>
         </div>
       </main>

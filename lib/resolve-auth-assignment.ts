@@ -1,0 +1,91 @@
+import { extractAssignment } from './auth-assignment';
+
+type Merchant = Record<string, unknown>;
+
+type ResolvedAssignment = {
+  companyId?: string;
+  merchantId?: string;
+  branchId?: string;
+  branchCode?: string;
+};
+
+function scalar(record: Merchant, keys: string[]) {
+  for (const [key, value] of Object.entries(record)) {
+    if (keys.some((wanted) => wanted.toLowerCase() === key.toLowerCase()) && value !== null && value !== undefined) {
+      return String(value);
+    }
+  }
+  return undefined;
+}
+
+function getPayloadArray(payload: unknown): Merchant[] {
+  if (Array.isArray(payload)) return payload as Merchant[];
+  if (payload && typeof payload === 'object') {
+    const record = payload as Record<string, unknown>;
+    if (Array.isArray(record.data)) return record.data as Merchant[];
+  }
+  return [];
+}
+
+export async function resolveAuthAssignment(loginPayload: unknown): Promise<ResolvedAssignment> {
+  const assignment = extractAssignment(loginPayload);
+  const apiKey = process.env.HULUBEJE_API_KEY;
+  if (!apiKey) return assignment;
+
+  const headers = { 'x-api-key': apiKey, Accept: 'application/json' };
+  let merchants: Merchant[] = [];
+
+  try {
+    const response = await fetch('https://v7-hulubeje.cnetcommerce.com/api/auth/merchants', {
+      headers,
+      cache: 'no-store',
+    });
+    if (response.ok) {
+      merchants = getPayloadArray(await response.json());
+    }
+  } catch {
+    return assignment;
+  }
+
+  const merchant = merchants.find((item) => {
+    const internalId = scalar(item, ['id', 'merchantId', 'companyInternalId']);
+    const code = scalar(item, ['code', 'companyCode', 'companyId']);
+    return !!assignment.merchantId && (internalId === assignment.merchantId || code === assignment.merchantId);
+  });
+
+  if (merchant) {
+    assignment.merchantId = scalar(merchant, ['id', 'merchantId']) ?? assignment.merchantId;
+    assignment.companyId = scalar(merchant, ['code', 'companyCode', 'companyId'])
+      || scalar(merchant, ['id']);
+  } else if (!assignment.companyId && assignment.merchantId) {
+    assignment.companyId = assignment.merchantId;
+  }
+
+  const merchantIdForBranches = assignment.companyId || assignment.merchantId;
+  if (!merchantIdForBranches) return assignment;
+
+  try {
+    const response = await fetch(
+      `https://v7-hulubeje.cnetcommerce.com/api/auth/merchants/${encodeURIComponent(merchantIdForBranches)}/branches`,
+      { headers, cache: 'no-store' }
+    );
+    if (!response.ok) return assignment;
+
+    const branches = getPayloadArray(await response.json());
+    const branch = branches.find((item) => {
+      const internalId = scalar(item, ['id', 'branchId', 'branchInternalId']);
+      const code = scalar(item, ['code', 'branchCode', 'branchNumber']);
+      return (!!assignment.branchId && internalId === assignment.branchId)
+        || (!!assignment.branchCode && (code === assignment.branchCode || internalId === assignment.branchCode));
+    });
+
+    if (branch) {
+      assignment.branchId = scalar(branch, ['id', 'branchInternalId']) ?? assignment.branchId;
+      assignment.branchCode = scalar(branch, ['code', 'branchCode', 'branchNumber']);
+    }
+  } catch {
+    return assignment;
+  }
+
+  return assignment;
+}

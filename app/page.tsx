@@ -130,6 +130,7 @@ export default function EventManagement() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [assignment, setAssignment] = useState<{ companyId: string; branchId: string } | null>(null);
   const [filterType, setFilterType] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [filterEvent, setFilterEvent] = useState<string>('All');
@@ -155,15 +156,27 @@ export default function EventManagement() {
   const lastScannedQrRef = useRef('');
 
   useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    if (!storedUser) {
-      router.push('/login');
-      return;
-    }
+    async function loadDashboard() {
+      const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
+      if (!sessionResponse.ok) {
+        router.replace('/login');
+        return;
+      }
 
-    async function fetchTransactions() {
+      const session = await sessionResponse.json();
+      const company = String(session.companyId ?? '');
+      const branchId = String(session.branchCode ?? session.branchId ?? '');
+      if (!company || !branchId) {
+        setError(true);
+        setLoading(false);
+        return;
+      }
+
+      setAssignment({ companyId: company, branchId });
+
+      async function fetchTransactions() {
       try {
-        const res = await fetch(`/api/event/get_saved_event_txns?branchId=41810&t=${Date.now()}`);
+        const res = await fetch(`/api/event/get_saved_event_txns?company=${encodeURIComponent(company)}&branchId=${encodeURIComponent(branchId)}&t=${Date.now()}`);
         const payload = await res.json();
 
         const isSuccessfulResponse =
@@ -196,7 +209,10 @@ export default function EventManagement() {
         setLoading(false);
       }
     }
-    fetchTransactions();
+      await fetchTransactions();
+    }
+
+    loadDashboard();
   }, [router]);
 
   const formatDateTime = (dateString: string) =>
@@ -458,12 +474,16 @@ export default function EventManagement() {
       const ticket = transactions.find(t => t.id === id);
       if (!ticket) return;
 
+      if (!assignment) {
+        alert('The authenticated company or branch assignment is unavailable.');
+        return;
+      }
+
       const res = await fetch('/api/redeem', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           voucherId: ticket.id,
-          userId: 3,
         }),
       });
 
@@ -548,8 +568,20 @@ export default function EventManagement() {
     setFilterDateTo('');
   };
 
+  if (loading) {
+    return null;
+  }
+
+  const handleLogout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    router.replace('/login');
+  };
+
   return (
     <>
+      <button type="button" className="btn btn-secondary" onClick={handleLogout} style={{ position: 'fixed', right: '1rem', top: '1rem', zIndex: 100 }}>
+        Logout
+      </button>
       {isScanOpen && (
         <div className="modal-overlay" onClick={closeScanModal}>
           <div className="modal-panel" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
