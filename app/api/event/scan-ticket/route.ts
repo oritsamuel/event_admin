@@ -54,6 +54,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'Authentication token is missing. Please sign in again.' }, { status: 401 });
   }
 
+  const company = session.companyId;
+  const branchId = session.branchCode ?? session.branchId;
+  if (!company || !branchId) {
+    return NextResponse.json(
+      { success: false, error: 'Company and branch assignment are missing from the login session.' },
+      { status: 403 }
+    );
+  }
+
   let cipherText: unknown;
   try {
     const body = await request.json() as { cipherText?: unknown };
@@ -76,22 +85,22 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const [prefix, voucherCode, companyId, branchId] = fields;
+  const [prefix, voucherCode, qrCompanyId, qrBranchId] = fields;
   if (
     fields.length !== 4 ||
     !prefix ||
     !voucherCode ||
     /[\u0000-\u001F,]/.test(voucherCode) ||
-    !/^\d+$/.test(companyId || '') ||
-    !/^\d+$/.test(branchId || '') ||
-    Number(companyId) <= 0 ||
-    Number(branchId) <= 0
+    !/^\d+$/.test(qrCompanyId || '') ||
+    !/^\d+$/.test(qrBranchId || '') ||
+    Number(qrCompanyId) <= 0 ||
+    Number(qrBranchId) <= 0
   ) {
     return NextResponse.json({ success: false, error: 'The decrypted QR data has an invalid format.' }, { status: 400 });
   }
 
   const upstreamUrl = new URL(API_URL);
-  upstreamUrl.searchParams.set('company', companyId);
+  upstreamUrl.searchParams.set('company', company);
   upstreamUrl.searchParams.set('branchId', branchId);
 
   try {
