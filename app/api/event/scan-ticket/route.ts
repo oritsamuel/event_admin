@@ -1,6 +1,7 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { COOKIE_NAME, decodeSession } from '../../../../lib/auth-session';
 
-const API_URL = 'https://v7-hulubeje.cnetcommerce.com/api/event/get_saved_event_txns';
+const API_URL = 'http://196.191.244.136:8090/api/event/get_saved_event_txns';
 const API_KEY = process.env.HULUBEJE_API_KEY;
 const QR_DECRYPTION_PASSWORD = process.env.QR_DECRYPTION_PASSWORD ?? 'MAKV2SPBNI992121';
 
@@ -43,9 +44,14 @@ function getTransactions(payload: unknown): Record<string, unknown>[] {
     : [];
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   if (!API_KEY) {
     return NextResponse.json({ success: false, error: 'Ticket lookup is not configured.' }, { status: 500 });
+  }
+
+  const session = decodeSession(request.cookies.get(COOKIE_NAME)?.value);
+  if (!session?.token) {
+    return NextResponse.json({ success: false, error: 'Authentication token is missing. Please sign in again.' }, { status: 401 });
   }
 
   let cipherText: unknown;
@@ -91,12 +97,21 @@ export async function POST(request: Request) {
   try {
     const response = await fetch(upstreamUrl, {
       method: 'GET',
-      headers: { 'x-api-key': API_KEY, Accept: 'application/json' },
+      headers: {
+        'x-api-key': API_KEY,
+        Authorization: `Bearer ${session.token}`,
+        Accept: 'application/json',
+      },
       cache: 'no-store',
     });
 
     if (!response.ok) {
-      return NextResponse.json({ success: false, error: 'Could not retrieve ticket information from the event service.' }, { status: 502 });
+      const errorText = await response.text();
+      console.error(`Ticket lookup API error: ${response.status} ${response.statusText}`, errorText);
+      return NextResponse.json(
+        { success: false, error: errorText || `Ticket lookup failed with HTTP ${response.status}.` },
+        { status: response.status }
+      );
     }
 
     const payload: unknown = await response.json();
