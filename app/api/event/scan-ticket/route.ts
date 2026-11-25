@@ -35,6 +35,10 @@ function getTransactions(payload: unknown): Record<string, unknown>[] {
     return [];
   }
 
+  if (Array.isArray(payload)) {
+    return payload.filter((value): value is Record<string, unknown> => !!value && typeof value === 'object');
+  }
+
   const response = payload as Record<string, unknown>;
   const list = [response.data, response.items, response.transactions, response.result]
     .find((value) => Array.isArray(value));
@@ -42,6 +46,13 @@ function getTransactions(payload: unknown): Record<string, unknown>[] {
   return Array.isArray(list)
     ? list.filter((value): value is Record<string, unknown> => !!value && typeof value === 'object')
     : [];
+}
+
+function getValue(item: Record<string, unknown>, ...keys: string[]) {
+  const actualKey = Object.keys(item).find((candidate) =>
+    keys.some((key) => candidate.toLowerCase() === key.toLowerCase())
+  );
+  return actualKey ? item[actualKey] : undefined;
 }
 
 export async function POST(request: NextRequest) {
@@ -133,7 +144,7 @@ export async function POST(request: NextRequest) {
     }
 
     const matchingTransaction = getTransactions(payload).find((transaction) => {
-      const code = String(transaction.voucherCode ?? transaction.voucher_code ?? transaction.code ?? '').trim();
+      const code = String(getValue(transaction, 'voucherCode', 'voucher_code', 'code') ?? '').trim();
       return code.toLowerCase() === voucherCode.toLowerCase();
     });
 
