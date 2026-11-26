@@ -55,9 +55,6 @@ function NavigationIcon({ name }: { name: (typeof navigation)[number]["icon"] })
   if (name === "grid") {
     return <svg {...common}><rect x="3.5" y="3.5" width="7" height="7" rx="1" /><rect x="13.5" y="3.5" width="7" height="7" rx="1" /><rect x="3.5" y="13.5" width="7" height="7" rx="1" /><rect x="13.5" y="13.5" width="7" height="7" rx="1" /></svg>;
   }
-  if (name === "ticket") {
-    return <svg {...common}><path d="M4 6.5h16v4a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z" /><path d="M12 7v2m0 2v2m0 2v2" /></svg>;
-  }
   if (name === "people") {
     return <svg {...common}><circle cx="9" cy="8" r="3" /><path d="M3.5 20v-1.5a5.5 5.5 0 0 1 11 0V20z" /><path d="M16 5.5a3 3 0 0 1 0 5.8m1 3.2a5 5 0 0 1 3.5 4.8V20h-3" /></svg>;
   }
