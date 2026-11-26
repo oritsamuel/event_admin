@@ -38,6 +38,10 @@ export function extractAssignment(loginPayload: unknown) {
   return { companyId, merchantId, branchId, branchCode };
 }
 
+export function extractUserId(payload: unknown) {
+  return firstScalar(findValues(payload, ['userId', 'id', 'memberId', 'customerId', 'staffId']));
+}
+
 export function extractToken(payload: unknown) {
   return firstScalar(findValues(payload, ['token', 'accessToken', 'access_token', 'authToken', 'jwt']));
 }

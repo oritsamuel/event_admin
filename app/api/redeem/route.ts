@@ -3,7 +3,6 @@ import { COOKIE_NAME, decodeSession } from '../../../lib/auth-session';
 
 const API_URL = 'http://196.191.244.136:8090';
 const API_KEY = process.env.HULUBEJE_API_KEY;
-const USER_ID = '3';
 
 export async function POST(request: NextRequest) {
   const session = decodeSession(request.cookies.get(COOKIE_NAME)?.value);
@@ -20,6 +19,7 @@ export async function POST(request: NextRequest) {
 
   const companyId = session.companyId;
   const branchId = session.branchId ?? session.branchCode;
+  const userId = session.userId;
   if (!companyId || !branchId) {
     return NextResponse.json({ success: false, error: 'Company and branch assignment are required.' }, { status: 403 });
   }
@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
 
     try {
       const response = await fetch(
-        `${API_URL}/api/event/redeem_event_ticket?companyId=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchId)}&voucherId=${encodeURIComponent(voucherId)}&userId=${USER_ID}`,
+        `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchId)}&voucherId=${encodeURIComponent(voucherId)}${userId ? `&userId=${encodeURIComponent(userId)}` : ''}`,
         {
           method: 'GET',
           headers: {

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { COOKIE_NAME, encodeSession } from '../../../../lib/auth-session';
-import { extractPermissions, extractToken } from '../../../../lib/auth-assignment';
+import { extractPermissions, extractToken, extractUserId } from '../../../../lib/auth-assignment';
 import { resolveAuthAssignment } from '../../../../lib/resolve-auth-assignment';
 
 const API_URL = 'https://v7-hulubeje.cnetcommerce.com/api/auth/login';
@@ -123,6 +123,7 @@ export async function POST(request: Request) {
 
     const context = {
       user: publicProfile(data),
+      userId: extractUserId(payload),
       token: extractToken(payload),
       permissions: extractPermissions(payload),
       ...assignment,
