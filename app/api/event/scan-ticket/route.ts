@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { COOKIE_NAME, decodeSession } from '../../../../lib/auth-session';
 
 const API_URL = 'http://196.191.244.136:8090/api/event/get_saved_event_txns';
+const BRANCHES_API_URL = 'https://v7-hulubeje.cnetcommerce.com/api/auth/merchants';
 const API_KEY = process.env.HULUBEJE_API_KEY;
 const QR_DECRYPTION_PASSWORD = process.env.QR_DECRYPTION_PASSWORD ?? 'MAKV2SPBNI992121';
 
@@ -55,6 +56,21 @@ function getValue(item: Record<string, unknown>, ...keys: string[]) {
   return actualKey ? item[actualKey] : undefined;
 }
 
+function getRecordArray(payload: unknown): Record<string, unknown>[] {
+  if (Array.isArray(payload)) {
+    return payload.filter((item): item is Record<string, unknown> => !!item && typeof item === 'object');
+  }
+
+  if (!payload || typeof payload !== 'object') {
+    return [];
+  }
+
+  const data = (payload as Record<string, unknown>).data;
+  return Array.isArray(data)
+    ? data.filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+    : [];
+}
+
 export async function POST(request: NextRequest) {
   if (!API_KEY) {
     return NextResponse.json({ success: false, error: 'Ticket lookup is not configured.' }, { status: 500 });
@@ -96,12 +112,12 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const [prefix, voucherCode, qrCompanyId, qrBranchId] = fields;
+  const [prefix, voucherId, qrCompanyId, qrBranchId] = fields;
   if (
     fields.length !== 4 ||
     !prefix ||
-    !voucherCode ||
-    /[\u0000-\u001F,]/.test(voucherCode) ||
+    !voucherId ||
+    /[\u0000-\u001F,]/.test(voucherId) ||
     !/^\d+$/.test(qrCompanyId || '') ||
     !/^\d+$/.test(qrBranchId || '') ||
     Number(qrCompanyId) <= 0 ||
@@ -110,9 +126,54 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'The decrypted QR data has an invalid format.' }, { status: 400 });
   }
 
-  if (Number(qrCompanyId) !== Number(company) || Number(qrBranchId) !== Number(branchId)) {
+  if (Number(qrCompanyId) !== Number(company)) {
     return NextResponse.json(
-      { success: false, error: 'This ticket belongs to a different company or branch.' },
+      { success: false, error: 'This ticket belongs to a different company.' },
+      { status: 403 }
+    );
+  }
+
+  let branchResponse: Response;
+  try {
+    branchResponse = await fetch(
+      `${BRANCHES_API_URL}/${encodeURIComponent(company)}/branches`,
+      {
+        headers: { 'x-api-key': API_KEY, Accept: 'application/json' },
+        cache: 'no-store',
+      }
+    );
+  } catch {
+    return NextResponse.json(
+      { success: false, error: 'Could not verify the QR branch with the company service.' },
+      { status: 502 }
+    );
+  }
+
+  if (!branchResponse.ok) {
+    return NextResponse.json(
+      { success: false, error: `Could not verify the QR branch (HTTP ${branchResponse.status}).` },
+      { status: 502 }
+    );
+  }
+
+  let branchPayload: unknown;
+  try {
+    branchPayload = await branchResponse.json();
+  } catch {
+    return NextResponse.json(
+      { success: false, error: 'The company service returned invalid branch data.' },
+      { status: 502 }
+    );
+  }
+
+  const qrBranch = getRecordArray(branchPayload).find((branch) => {
+    const internalId = getValue(branch, 'id', 'branchId', 'branchInternalId');
+    return internalId !== undefined && String(internalId).trim() === qrBranchId;
+  });
+  const qrBranchCode = qrBranch && getValue(qrBranch, 'code', 'branchCode', 'branchNumber');
+  if (qrBranchCode === undefined || String(qrBranchCode).trim() !== String(branchId).trim()) {
+    return NextResponse.json(
+      { success: false, error: 'This ticket belongs to a different branch in the same company.' },
       { status: 403 }
     );
   }
@@ -151,12 +212,15 @@ export async function POST(request: NextRequest) {
     }
 
     const matchingTransaction = getTransactions(payload).find((transaction) => {
-      const code = String(getValue(transaction, 'voucherCode', 'voucher_code', 'code') ?? '').trim();
-      return code.toLowerCase() === voucherCode.toLowerCase();
+      const id = String(getValue(transaction, 'voucherId', 'voucher_id') ?? '').trim();
+      return id.toLowerCase() === voucherId.toLowerCase();
     });
 
     if (!matchingTransaction) {
-      return NextResponse.json({ success: false, error: 'No ticket was found for this voucher code.' }, { status: 404 });
+      return NextResponse.json(
+        { success: false, error: 'No ticket was found for this voucher in the signed-in company and branch.' },
+        { status: 404 }
+      );
     }
 
     return NextResponse.json({ success: true, data: matchingTransaction });
