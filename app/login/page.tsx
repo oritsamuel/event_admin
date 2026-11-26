@@ -7,8 +7,6 @@ export default function LoginPage() {
   const router = useRouter();
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
-  const [companyId, setCompanyId] = useState("");
-  const [branchId, setBranchId] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -33,8 +31,6 @@ export default function LoginPage() {
         body: JSON.stringify({
           phoneNumber: phoneNumber.trim(),
           password,
-          companyId: companyId.trim(),
-          branchId: branchId.trim(),
         }),
       });
       const result = await response.json();
@@ -89,30 +85,6 @@ export default function LoginPage() {
               value={phoneNumber}
               onChange={(event) => setPhoneNumber(event.target.value)}
               placeholder="Enter your phone number"
-              required
-            />
-
-            <label className="login-field-label" htmlFor="company-id">Company ID</label>
-            <input
-              id="company-id"
-              type="text"
-              inputMode="numeric"
-              autoComplete="off"
-              value={companyId}
-              onChange={(event) => setCompanyId(event.target.value)}
-              placeholder="Enter your company ID"
-              required
-            />
-
-            <label className="login-field-label" htmlFor="branch-id">Branch ID</label>
-            <input
-              id="branch-id"
-              type="text"
-              inputMode="numeric"
-              autoComplete="off"
-              value={branchId}
-              onChange={(event) => setBranchId(event.target.value)}
-              placeholder="Enter your branch ID"
               required
             />
 

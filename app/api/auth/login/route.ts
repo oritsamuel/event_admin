@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { COOKIE_NAME, encodeSession } from '../../../../lib/auth-session';
 import { extractPermissions, extractToken } from '../../../../lib/auth-assignment';
-import { resolveAuthAssignment } from '../../../../lib/resolve-auth-assignment';
 
 const API_URL = 'https://v7-hulubeje.cnetcommerce.com/api/auth/login';
 const API_KEY = process.env.HULUBEJE_API_KEY;
+const COMPANY_ID = '525853';
+const BRANCH_ID = '3';
 
 type LoginResponse = {
   isSuccessful?: boolean;
@@ -31,8 +32,6 @@ export async function POST(request: Request) {
   let credentials: {
     phoneNumber?: unknown;
     password?: unknown;
-    companyId?: unknown;
-    branchId?: unknown;
   };
 
   try {
@@ -45,16 +44,10 @@ export async function POST(request: Request) {
     typeof credentials.phoneNumber !== 'string' ||
     !credentials.phoneNumber.trim() ||
     typeof credentials.password !== 'string' ||
-    !credentials.password ||
-    typeof credentials.companyId !== 'string' ||
-    !/^\d+$/.test(credentials.companyId.trim()) ||
-    Number(credentials.companyId) <= 0 ||
-    typeof credentials.branchId !== 'string' ||
-    !/^\d+$/.test(credentials.branchId.trim()) ||
-    Number(credentials.branchId) <= 0
+    !credentials.password
   ) {
     return NextResponse.json(
-      { success: false, error: 'Enter your phone number, password, company ID, and branch ID.' },
+      { success: false, error: 'Enter your phone number and password.' },
       { status: 400 }
     );
   }
@@ -103,15 +96,14 @@ export async function POST(request: Request) {
     const data = payload.data && typeof payload.data === 'object'
       ? payload.data as Record<string, unknown>
       : payload;
-    const assignment = await resolveAuthAssignment(payload);
 
     const context = {
       user: data,
       token: extractToken(payload),
       permissions: extractPermissions(payload),
-      ...assignment,
-      companyId: credentials.companyId.trim(),
-      branchCode: credentials.branchId.trim(),
+      companyId: COMPANY_ID,
+      branchId: BRANCH_ID,
+      branchCode: BRANCH_ID,
     };
 
     const response = NextResponse.json({

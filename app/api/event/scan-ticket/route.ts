@@ -110,6 +110,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'The decrypted QR data has an invalid format.' }, { status: 400 });
   }
 
+  if (Number(qrCompanyId) !== Number(company) || Number(qrBranchId) !== Number(branchId)) {
+    return NextResponse.json(
+      { success: false, error: 'This ticket belongs to a different company or branch.' },
+      { status: 403 }
+    );
+  }
+
   const upstreamUrl = new URL(API_URL);
   upstreamUrl.searchParams.set('company', company);
   upstreamUrl.searchParams.set('branchId', branchId);
