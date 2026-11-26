@@ -147,6 +147,7 @@ export default function EventManagement() {
   const [scanError, setScanError] = useState('');
   const [cameraReady, setCameraReady] = useState(false);
   const [isLookupLoading, setIsLookupLoading] = useState(false);
+  const [manualLookupTickets, setManualLookupTickets] = useState<TicketTransaction[]>([]);
   const [cameraFacingMode, setCameraFacingMode] = useState<'user' | 'environment'>('environment');
   const [availableCameras, setAvailableCameras] = useState<MediaDeviceInfo[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
@@ -272,20 +273,22 @@ export default function EventManagement() {
       .find((candidate) => candidate.length > 0 && /[0-9]/.test(candidate)) ?? '';
   };
 
-  const lookupTicketByValue = (value: string) => {
+  const ticketMatchesValue = (ticket: TicketTransaction, normalized: string) => {
+    const ticketHolderPhoneMatch = normalizeVoucherLookup(ticket.ticketHolderPhone) === normalized;
+    const customerContactMatch = normalizeVoucherLookup(ticket.customerContact) === normalized;
+    const paymentPhoneMatch = normalizeVoucherLookup(ticket.paymentPhone) === normalized;
+    const idMatch = ticket.id.toLowerCase() === normalized.toLowerCase();
+    const voucherMatch = ticket.voucherCode.toLowerCase() === normalized.toLowerCase();
+    return ticketHolderPhoneMatch || customerContactMatch || paymentPhoneMatch || idMatch || voucherMatch;
+  };
+
+  const lookupTicketsByValue = (value: string) => {
     const normalized = normalizeVoucherLookup(value);
     if (!normalized) {
-      return null;
+      return [];
     }
 
-    return transactions.find((ticket) => {
-      const ticketHolderPhoneMatch = normalizeVoucherLookup(ticket.ticketHolderPhone) === normalized;
-      const customerContactMatch = normalizeVoucherLookup(ticket.customerContact) === normalized;
-      const paymentPhoneMatch = normalizeVoucherLookup(ticket.paymentPhone) === normalized;
-      const idMatch = ticket.id.toLowerCase() === normalized.toLowerCase();
-      const voucherMatch = ticket.voucherCode.toLowerCase() === normalized.toLowerCase();
-      return ticketHolderPhoneMatch || customerContactMatch || paymentPhoneMatch || idMatch || voucherMatch;
-    }) ?? null;
+    return transactions.filter((ticket) => ticketMatchesValue(ticket, normalized));
   };
 
   const openTicketDetails = (ticket: TicketTransaction) => {
@@ -320,6 +323,7 @@ export default function EventManagement() {
     setIsScanOpen(false);
     setScanValue('');
     setScanError('');
+    setManualLookupTickets([]);
     setIsLookupLoading(false);
     stopCamera();
   };
@@ -327,26 +331,39 @@ export default function EventManagement() {
   const resolveTicketFromCode = (value: string) => {
     setIsLookupLoading(true);
 
-    const ticket = lookupTicketByValue(value);
+    const matches = lookupTicketsByValue(value);
     if (!value || !normalizeVoucherLookup(value)) {
       setScanError('Enter or scan a valid ticket holder phone number.');
       setIsLookupLoading(false);
       return false;
     }
 
-    if (!ticket) {
+    if (matches.length === 0) {
+      setManualLookupTickets([]);
       setScanError('No ticket was found for that phone number.');
       setIsLookupLoading(false);
       return false;
     }
 
-    if (ticket.status === 'Redeemed') {
+    if (matches.length === 1) {
+      const ticket = matches[0];
+      setManualLookupTickets([]);
+      if (ticket.status === 'Redeemed') {
       setSelectedTicket(null);
       setShowAlreadyRedeemed(true);
-    } else {
-      openTicketDetails(ticket);
+      } else {
+        openTicketDetails(ticket);
+        setIsScanOpen(false);
+      }
+      setScanValue('');
+      setScanError('');
+      setIsLookupLoading(false);
+      stopCamera();
+      return true;
     }
-    setIsScanOpen(false);
+
+    setManualLookupTickets(matches);
+    setScanError('');
     setScanValue('');
     setScanError('');
     setIsLookupLoading(false);
@@ -632,7 +649,11 @@ export default function EventManagement() {
               <label className="filter-label block text-left">Ticket Holder Phone</label>
               <input
                 value={scanValue}
-                onChange={event => setScanValue(event.target.value)}
+                onChange={event => {
+                  setScanValue(event.target.value);
+                  setManualLookupTickets([]);
+                  setScanError('');
+                }}
                 onKeyDown={event => {
                   if (event.key === 'Enter') {
                     resolveTicketFromCode(scanValue);
@@ -652,6 +673,40 @@ export default function EventManagement() {
               </div>
 
               {scanError && <p className="scan-error-message">{scanError}</p>}
+
+              {manualLookupTickets.length > 0 && (
+                <div className="manual-ticket-results" role="region" aria-label="Matching tickets">
+                  <div className="manual-ticket-results-heading">
+                    <span>{manualLookupTickets.length} ticket{manualLookupTickets.length === 1 ? '' : 's'} found</span>
+                  </div>
+                  {manualLookupTickets.map(ticket => (
+                    <button
+                      type="button"
+                      className="manual-ticket-result"
+                      key={ticket.id}
+                      onClick={() => {
+                        setManualLookupTickets([]);
+                        setIsScanOpen(false);
+                        if (ticket.status === 'Redeemed') {
+                          setSelectedTicket(null);
+                          setShowAlreadyRedeemed(true);
+                        } else {
+                          openTicketDetails(ticket);
+                        }
+                        stopCamera();
+                      }}
+                    >
+                      <span className="manual-ticket-result-main">
+                        <strong>{ticket.eventName}</strong>
+                        <span>{ticket.ticketType} · {ticket.voucherCode}</span>
+                      </span>
+                      <span className={`manual-ticket-status ${ticket.status === 'Redeemed' ? 'redeemed' : 'booked'}`}>
+                        {ticket.status}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>

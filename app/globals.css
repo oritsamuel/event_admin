@@ -534,6 +534,73 @@ body {
   font-weight: 600;
 }
 
+.manual-ticket-results {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 1rem;
+}
+
+.manual-ticket-results-heading {
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-align: left;
+}
+
+.manual-ticket-result {
+  width: 100%;
+  min-height: 4.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.7rem;
+  padding: 0.75rem;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.manual-ticket-result:hover {
+  border-color: #b91c3c;
+  background: #fffafb;
+}
+
+.manual-ticket-result-main {
+  min-width: 0;
+  display: grid;
+  gap: 0.25rem;
+  color: #334155;
+  font-size: 0.78rem;
+}
+
+.manual-ticket-result-main strong {
+  overflow: hidden;
+  color: #172033;
+  font-size: 0.86rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manual-ticket-status {
+  flex: none;
+  border-radius: 999px;
+  padding: 0.28rem 0.55rem;
+  font-size: 0.65rem;
+  font-weight: 800;
+}
+
+.manual-ticket-status.redeemed {
+  background: #d1fae5;
+  color: #047857;
+}
+
+.manual-ticket-status.booked {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
 .login-page-shell {
   display: flex;
   min-height: 100vh;
