@@ -140,6 +140,8 @@ export default function EventManagement() {
   const [filterDateFrom, setFilterDateFrom] = useState<string>('');
   const [filterDateTo, setFilterDateTo] = useState<string>('');
   const [selectedTicket, setSelectedTicket] = useState<TicketTransaction | null>(null);
+  const [showRedeemSuccess, setShowRedeemSuccess] = useState(false);
+  const [showAlreadyRedeemed, setShowAlreadyRedeemed] = useState(false);
   const [isScanOpen, setIsScanOpen] = useState(false);
   const [scanValue, setScanValue] = useState('');
   const [scanError, setScanError] = useState('');
@@ -338,7 +340,12 @@ export default function EventManagement() {
       return false;
     }
 
-    openTicketDetails(ticket);
+    if (ticket.status === 'Redeemed') {
+      setSelectedTicket(null);
+      setShowAlreadyRedeemed(true);
+    } else {
+      openTicketDetails(ticket);
+    }
     setIsScanOpen(false);
     setScanValue('');
     setScanError('');
@@ -387,7 +394,13 @@ export default function EventManagement() {
         return;
       }
 
-      openTicketDetails(mapApiTransactionToTicket(result.data));
+      const ticket = mapApiTransactionToTicket(result.data);
+      if (ticket.status === 'Redeemed') {
+        setSelectedTicket(null);
+        setShowAlreadyRedeemed(true);
+      } else {
+        openTicketDetails(ticket);
+      }
       setIsScanOpen(false);
       setScanValue('');
       setScanError('');
@@ -503,7 +516,8 @@ export default function EventManagement() {
         setTransactions(prev =>
           prev.map(t => t.id === id ? { ...t, status: 'Redeemed' } : t)
         );
-        setSelectedTicket(prev => prev?.id === id ? { ...prev, status: 'Redeemed' } : prev);
+        setSelectedTicket(null);
+        setShowRedeemSuccess(true);
       } else {
         console.error('Redemption failed:', result.error);
         alert('Failed to redeem ticket: ' + (result.error || 'Unknown error'));
@@ -902,6 +916,119 @@ export default function EventManagement() {
       </div>
 
       {/* ── BOOKING DETAILS MODAL ─────────────────── */}
+      {showAlreadyRedeemed && (
+        <div className="modal-overlay redeem-success-overlay" role="presentation" onClick={() => setShowAlreadyRedeemed(false)}>
+          <div
+            className="redeem-success-modal already-redeemed-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="already-redeemed-title"
+            onClick={event => event.stopPropagation()}
+          >
+            <div className="already-redeemed-art" aria-hidden="true">
+              <span className="already-redeemed-ray already-redeemed-ray-one" />
+              <span className="already-redeemed-ray already-redeemed-ray-two" />
+              <span className="already-redeemed-ray already-redeemed-ray-three" />
+              <div className="already-redeemed-icon">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M6.5 6.5l11 11m0-11-11 11" />
+                </svg>
+              </div>
+            </div>
+
+            <h2 id="already-redeemed-title" className="already-redeemed-title">Already Redeemed</h2>
+            <p className="already-redeemed-message">
+              This ticket has already been<br />redeemed. Thank you!
+            </p>
+
+            <button
+              type="button"
+              className="redeem-success-primary"
+              onClick={() => {
+                setShowAlreadyRedeemed(false);
+                setIsScanOpen(true);
+              }}
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M8 8h8v8H8zM11 11h2v2h-2z" />
+              </svg>
+              Scan Another Ticket
+            </button>
+
+            <button
+              type="button"
+              className="redeem-success-home"
+              onClick={() => {
+                setShowAlreadyRedeemed(false);
+                router.push('/');
+              }}
+            >
+              Go to Home
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="m9 5 7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showRedeemSuccess && (
+        <div className="modal-overlay redeem-success-overlay" role="presentation" onClick={() => setShowRedeemSuccess(false)}>
+          <div
+            className="redeem-success-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="redeem-success-title"
+            onClick={event => event.stopPropagation()}
+          >
+            <div className="redeem-success-art" aria-hidden="true">
+              <span className="redeem-success-ray redeem-success-ray-left" />
+              <span className="redeem-success-ray redeem-success-ray-right" />
+              <span className="redeem-success-spark redeem-success-spark-one" />
+              <span className="redeem-success-spark redeem-success-spark-two" />
+              <div className="redeem-success-check">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M5 12.5 10 17l9-10" />
+                </svg>
+              </div>
+            </div>
+
+            <h2 id="redeem-success-title" className="redeem-success-title">Redeemed Successfully!</h2>
+            <p className="redeem-success-message">
+              Ticket has been<br />successfully redeemed.
+            </p>
+
+            <button
+              type="button"
+              className="redeem-success-primary"
+              onClick={() => {
+                setShowRedeemSuccess(false);
+                setIsScanOpen(true);
+              }}
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M8 8h8v8H8zM11 11h2v2h-2z" />
+              </svg>
+              Scan Another Ticket
+            </button>
+
+            <button
+              type="button"
+              className="redeem-success-home"
+              onClick={() => {
+                setShowRedeemSuccess(false);
+                router.push('/');
+              }}
+            >
+              Go to Home
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="m9 5 7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      )}
+
       {selectedTicket && (
         <div className="modal-overlay" onClick={() => setSelectedTicket(null)}>
           <div className="modal-panel" onClick={e => e.stopPropagation()}>
