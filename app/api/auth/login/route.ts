@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server';
 import { COOKIE_NAME, encodeSession } from '../../../../lib/auth-session';
 import { extractPermissions, extractToken } from '../../../../lib/auth-assignment';
+import { resolveAuthAssignment } from '../../../../lib/resolve-auth-assignment';
 
 const API_URL = 'https://v7-hulubeje.cnetcommerce.com/api/auth/login';
 const API_KEY = process.env.HULUBEJE_API_KEY;
-const COMPANY_ID = '525853';
-const BRANCH_ID = '3';
 
 type LoginResponse = {
   isSuccessful?: boolean;
@@ -96,14 +95,20 @@ export async function POST(request: Request) {
     const data = payload.data && typeof payload.data === 'object'
       ? payload.data as Record<string, unknown>
       : payload;
+    const assignment = await resolveAuthAssignment(payload);
+
+    if (!assignment.companyId || !assignment.branchCode) {
+      return NextResponse.json(
+        { success: false, error: 'Login succeeded, but your company and branch assignment could not be resolved.' },
+        { status: 403 }
+      );
+    }
 
     const context = {
       user: data,
       token: extractToken(payload),
       permissions: extractPermissions(payload),
-      companyId: COMPANY_ID,
-      branchId: BRANCH_ID,
-      branchCode: BRANCH_ID,
+      ...assignment,
     };
 
     const response = NextResponse.json({

@@ -1,23 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { COOKIE_NAME, decodeSession } from '../../../lib/auth-session';
 
-const API_URL = 'http://196.191.244.130:33333';
+const API_URL = 'http://196.191.244.136:8090';
 const API_KEY = process.env.HULUBEJE_API_KEY;
-
-function scalarUserId(user: Record<string, unknown>) {
-  const keys = ['id', 'userId', 'userID', 'adminId', 'accountId'];
-  for (const [key, value] of Object.entries(user)) {
-    if (keys.some((wanted) => wanted.toLowerCase() === key.toLowerCase()) && value !== null && value !== undefined) {
-      return String(value);
-    }
-  }
-  throw new Error('Authenticated user ID is missing from the login response.');
-}
+const USER_ID = '3';
 
 export async function POST(request: NextRequest) {
   const session = decodeSession(request.cookies.get(COOKIE_NAME)?.value);
   if (!session) {
     return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+  }
+
+  if (!session.token) {
+    return NextResponse.json(
+      { success: false, error: 'The login session has no API token. Please sign in again.' },
+      { status: 401 }
+    );
   }
 
   const company = session.companyId;
@@ -44,30 +42,33 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let actorId: string;
-    try {
-      actorId = scalarUserId(session.user);
-    } catch (error) {
-      return NextResponse.json(
-        { success: false, error: error instanceof Error ? error.message : 'Authenticated user ID is unavailable.' },
-        { status: 403 }
-      );
-    }
-
     try {
       const response = await fetch(
-        `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(company)}&branchId=${encodeURIComponent(branchId)}&voucherId=${encodeURIComponent(voucherId)}&userId=${encodeURIComponent(actorId)}`,
+        `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(company)}&branchId=${encodeURIComponent(branchId)}&voucherId=${encodeURIComponent(voucherId)}&userId=${USER_ID}`,
         {
           method: 'GET',
           headers: {
             'x-api-key': API_KEY,
+            Authorization: `Bearer ${session.token}`,
             'Content-Type': 'application/json',
           },
         }
       );
 
       if (response.ok) {
-        const redeemResult = await response.json();
+        const redeemResult = await response.json() as Record<string, unknown>;
+        if (redeemResult.isSuccessful === false || redeemResult.success === false) {
+          const errorMessages = Array.isArray(redeemResult.errorMessages)
+            ? redeemResult.errorMessages.filter((message): message is string => typeof message === 'string')
+            : [];
+          const error = errorMessages.join(' ')
+            || (typeof redeemResult.error === 'string' ? redeemResult.error : '')
+            || (typeof redeemResult.message === 'string' ? redeemResult.message : '')
+            || 'The redemption service could not redeem this ticket.';
+
+          return NextResponse.json({ success: false, error }, { status: 502 });
+        }
+
         return NextResponse.json({ success: true, data: redeemResult });
       }
 
