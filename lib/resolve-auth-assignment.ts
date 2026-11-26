@@ -29,7 +29,7 @@ function getPayloadArray(payload: unknown): Merchant[] {
 }
 
 export async function resolveAuthAssignment(loginPayload: unknown): Promise<ResolvedAssignment> {
-  const assignment = extractAssignment(loginPayload);
+  const assignment: ResolvedAssignment = extractAssignment(loginPayload);
   const apiKey = process.env.HULUBEJE_API_KEY;
   if (!apiKey) return assignment;
 
