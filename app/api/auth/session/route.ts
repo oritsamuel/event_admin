@@ -2,6 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { COOKIE_NAME, decodeSession, encodeSession } from '../../../../lib/auth-session';
 import { resolveAuthAssignment } from '../../../../lib/resolve-auth-assignment';
 
+function scalar(record: unknown, keys: string[]) {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return undefined;
+
+  for (const [key, value] of Object.entries(record)) {
+    if (keys.some((wanted) => wanted.toLowerCase() === key.toLowerCase())) {
+      if (typeof value === 'string' || typeof value === 'number') return String(value);
+    }
+  }
+  return undefined;
+}
+
 export async function GET(request: NextRequest) {
   const context = decodeSession(request.cookies.get(COOKIE_NAME)?.value);
   if (!context) {
@@ -19,7 +30,21 @@ export async function GET(request: NextRequest) {
     updatedContext = { ...context, ...assignment };
   }
 
-  const response = NextResponse.json({ authenticated: true, ...updatedContext });
+  const publicUser = {
+    firstName: scalar(updatedContext.user, ['firstName', 'givenName']),
+    middleName: scalar(updatedContext.user, ['middleName']),
+    lastName: scalar(updatedContext.user, ['lastName', 'surname', 'familyName']),
+    fullName: scalar(updatedContext.user, ['fullName', 'name', 'userName', 'username']),
+  };
+
+  const response = NextResponse.json({
+    authenticated: true,
+    user: publicUser,
+    companyId: updatedContext.companyId,
+    companyName: updatedContext.companyName,
+    branchId: updatedContext.branchId,
+    branchCode: updatedContext.branchCode,
+  });
   if (!context.companyName && updatedContext.companyName) {
     response.cookies.set(COOKIE_NAME, encodeSession(updatedContext), {
       httpOnly: true,

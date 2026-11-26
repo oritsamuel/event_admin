@@ -867,14 +867,6 @@ body {
 .sales-tier-track { height: 6px; overflow: hidden; border-radius: 999px; background: #e2e8f0; }
 .sales-tier-track span { display: block; height: 100%; border-radius: inherit; background: #951d42; }
 .sales-tier p { margin: 0; color: #718096; font-size: 9px; }
-.sales-payment-panel { margin-top: 16px; }
-.sales-payment-list { display: grid; gap: 12px; padding: 14px 20px 17px; }
-.sales-payment-row { display: grid; grid-template-columns: minmax(145px, 0.9fr) minmax(150px, 2fr) minmax(230px, 1.5fr); align-items: center; gap: 15px; }
-.sales-payment-row > strong { overflow: hidden; color: #344156; font-size: 10px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.sales-payment-track { height: 6px; overflow: hidden; border-radius: 999px; background: #e2e8f0; }
-.sales-payment-track span { display: block; height: 100%; border-radius: inherit; background: #951d42; }
-.sales-payment-row p { overflow: hidden; margin: 0; color: #718096; font-size: 9px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
-.sales-payment-row p b { color: #172033; font-size: 10px; font-weight: 700; }
 .sales-report-state { padding: 30px 20px; color: #64748b; font-size: 13px; }
 .sales-report-error { color: #a11e39; }
 
@@ -896,60 +888,4 @@ body {
   .sales-summary-metrics div { min-width: 70px; }
   .sales-chart-wrap { margin-top: 10px; }
   .sales-report-breakdown { gap: 12px; margin-top: 12px; }
-  .sales-payment-panel { margin-top: 12px; }
-  .sales-payment-list { gap: 14px; padding: 13px 14px 15px; }
-  .sales-payment-row { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; }
-  .sales-payment-row > strong { grid-column: 1; }
-  .sales-payment-track { grid-column: 1 / -1; grid-row: 2; }
-  .sales-payment-row p { grid-column: 2; grid-row: 1; font-size: 8px; }
-}
-
-.already-redeemed-screen {
-  position: fixed;
-  z-index: 200;
-  inset: 0;
-  display: grid;
-  overflow: auto;
-  place-items: center;
-  padding: 32px 22px 110px;
-  background: #fff;
-  text-align: center;
-}
-
-.already-redeemed-screen::after {
-  position: absolute;
-  z-index: -1;
-  right: -2%;
-  bottom: -1px;
-  left: -2%;
-  height: 118px;
-  background: #fde8ee;
-  clip-path: polygon(0 18%, 15% 29%, 31% 57%, 48% 82%, 64% 72%, 79% 44%, 92% 20%, 100% 15%, 100% 100%, 0 100%);
-  content: "";
-}
-
-.already-redeemed-content { display: flex; width: min(100%, 560px); flex-direction: column; align-items: center; }
-.already-redeemed-icon { width: 168px; height: 168px; }
-.already-redeemed-icon svg { display: block; width: 100%; height: 100%; }
-.redeemed-icon-halo { fill: #fce9ee; }
-.redeemed-icon-ring { stroke: #951d42; stroke-width: 7; }
-.redeemed-icon-cross { stroke: #951d42; stroke-width: 10; stroke-linecap: round; }
-.redeemed-icon-rays { stroke: #ec4b79; stroke-width: 8; stroke-linecap: round; }
-.already-redeemed-content h1 { margin: 22px 0 0; color: #a7193e; font-size: 38px; font-weight: 780; }
-.already-redeemed-content > p { max-width: 490px; margin: 14px 0 46px; color: #4a5669; font-size: 23px; line-height: 1.45; }
-.redeemed-scan-again { display: inline-flex; width: min(100%, 520px); min-height: 74px; align-items: center; justify-content: center; gap: 18px; border: 0; border-radius: 20px; background: #b00032; color: #fff; font-size: 20px; font-weight: 700; cursor: pointer; }
-.redeemed-scan-again:hover { background: #97002b; }
-.redeemed-scan-again svg { width: 34px; height: 34px; flex: 0 0 34px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.redeemed-home-link { display: inline-flex; align-items: center; gap: 8px; margin-top: 30px; padding: 4px; border: 0; background: transparent; color: #a7193e; font-size: 19px; font-weight: 600; text-decoration: underline; cursor: pointer; }
-.redeemed-home-link svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
-
-@media (max-width: 600px) {
-  .already-redeemed-screen { padding: 24px 20px 96px; }
-  .already-redeemed-screen::after { height: 82px; }
-  .already-redeemed-icon { width: 142px; height: 142px; }
-  .already-redeemed-content h1 { margin-top: 20px; font-size: 31px; }
-  .already-redeemed-content > p { margin: 12px 0 34px; font-size: 19px; }
-  .redeemed-scan-again { min-height: 62px; gap: 12px; border-radius: 16px; font-size: 16px; }
-  .redeemed-scan-again svg { width: 29px; height: 29px; flex-basis: 29px; }
-  .redeemed-home-link { margin-top: 24px; font-size: 17px; }
 }

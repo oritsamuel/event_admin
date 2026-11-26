@@ -79,9 +79,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
   }
 
-  const company = session.companyId;
-  const branchId = session.branchCode ?? session.branchId;
-  if (!company || !branchId) {
+  const companyId = session.companyId;
+  const branchId = session.branchId ?? session.branchCode;
+  if (!companyId || !branchId) {
     return NextResponse.json(
       { success: false, error: 'Company and branch assignment are required.' },
       { status: 403 }
@@ -97,7 +97,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const upstreamUrl = new URL(API_URL);
-    upstreamUrl.searchParams.set('company', company);
+    upstreamUrl.searchParams.set('companyId', companyId);
     upstreamUrl.searchParams.set('branchId', branchId);
 
     const response = await fetch(upstreamUrl, {

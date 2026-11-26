@@ -81,9 +81,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'Authentication token is missing. Please sign in again.' }, { status: 401 });
   }
 
-  const company = session.companyId;
-  const branchId = session.branchCode ?? session.branchId;
-  if (!company || !branchId) {
+  const companyId = session.companyId;
+  const branchId = session.branchId ?? session.branchCode;
+  const branchCode = session.branchCode;
+  if (!companyId || !branchId) {
     return NextResponse.json(
       { success: false, error: 'Company and branch assignment are missing from the login session.' },
       { status: 403 }
@@ -126,7 +127,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'The decrypted QR data has an invalid format.' }, { status: 400 });
   }
 
-  if (Number(qrCompanyId) !== Number(company)) {
+  if (Number(qrCompanyId) !== Number(companyId)) {
     return NextResponse.json(
       { success: false, error: 'This ticket belongs to a different company.' },
       { status: 403 }
@@ -136,7 +137,7 @@ export async function POST(request: NextRequest) {
   let branchResponse: Response;
   try {
     branchResponse = await fetch(
-      `${BRANCHES_API_URL}/${encodeURIComponent(company)}/branches`,
+      `${BRANCHES_API_URL}/${encodeURIComponent(companyId)}/branches`,
       {
         headers: { 'x-api-key': API_KEY, Accept: 'application/json' },
         cache: 'no-store',
@@ -171,7 +172,8 @@ export async function POST(request: NextRequest) {
     return internalId !== undefined && String(internalId).trim() === qrBranchId;
   });
   const qrBranchCode = qrBranch && getValue(qrBranch, 'code', 'branchCode', 'branchNumber');
-  if (qrBranchCode === undefined || String(qrBranchCode).trim() !== String(branchId).trim()) {
+  const assignedBranchCode = branchCode ?? branchId;
+  if (qrBranchCode === undefined || String(qrBranchCode).trim() !== String(assignedBranchCode).trim()) {
     return NextResponse.json(
       { success: false, error: 'This ticket belongs to a different branch in the same company.' },
       { status: 403 }
@@ -179,7 +181,7 @@ export async function POST(request: NextRequest) {
   }
 
   const upstreamUrl = new URL(API_URL);
-  upstreamUrl.searchParams.set('company', company);
+  upstreamUrl.searchParams.set('companyId', companyId);
   upstreamUrl.searchParams.set('branchId', branchId);
 
   try {
@@ -223,14 +225,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const ticketState = String(getValue(matchingTransaction, 'lastStateDesc', 'state', 'status') ?? '').toLowerCase();
-    return NextResponse.json({
-      success: true,
-      data: {
-        ...matchingTransaction,
-        status: ticketState.includes('redeem') ? 'Redeemed' : 'Booked',
-      },
-    });
+    return NextResponse.json({ success: true, data: matchingTransaction });
   } catch {
     return NextResponse.json({ success: false, error: 'Could not reach the event service. Please try again.' }, { status: 502 });
   }

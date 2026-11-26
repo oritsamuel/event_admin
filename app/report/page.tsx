@@ -24,12 +24,6 @@ type TicketTier = {
   revenue: number;
 };
 
-type PaymentChannel = {
-  name: string;
-  payments: number;
-  revenue: number;
-};
-
 const REPORT_RANGES = [7, 14, 30] as const;
 
 function valueFor(transaction: Transaction, ...keys: string[]) {
@@ -177,17 +171,13 @@ function buildTicketTiers(transactions: Transaction[]): TicketTier[] {
   });
 }
 
-function buildPaymentChannels(transactions: Transaction[]): PaymentChannel[] {
-  const channels = new Map<string, PaymentChannel>();
-  transactions.forEach((transaction) => {
-    const name = textFor(transaction, "paymentMethod", "payment_method", "paymentMethodDesc") || "Other";
-    const channel = channels.get(name) ?? { name, payments: 0, revenue: 0 };
-    channel.payments += 1;
-    channel.revenue += numberFor(transaction, "totalPrice", "totalAmount");
-    channels.set(name, channel);
-  });
-
-  return [...channels.values()].sort((first, second) => second.revenue - first.revenue);
+function isCancellation(transaction: Transaction) {
+  return [
+    textFor(transaction, "state"),
+    textFor(transaction, "lastStateDesc"),
+    textFor(transaction, "statusName"),
+    textFor(transaction, "Status"),
+  ].some((status) => status.toLowerCase().includes("cancel"));
 }
 
 export default function ReportsPage() {
@@ -249,10 +239,10 @@ export default function ReportsPage() {
   const totalTickets = filteredTransactions.reduce((sum, transaction) => sum + (numberFor(transaction, "quantity", "qty") || 1), 0);
   const totalBookings = filteredTransactions.length;
   const averageOrder = totalBookings ? totalRevenue / totalBookings : 0;
+  const cancellations = filteredTransactions.filter(isCancellation).length;
   const events = buildEventPerformance(filteredTransactions);
   const tiers = buildTicketTiers(filteredTransactions);
   const tierTotal = tiers.reduce((sum, tier) => sum + tier.tickets, 0);
-  const paymentChannels = buildPaymentChannels(filteredTransactions);
 
   function exportReport() {
     const rows = [
@@ -315,6 +305,7 @@ export default function ReportsPage() {
                 <div><span>Tickets</span><strong>{totalTickets.toLocaleString()}</strong></div>
                 <div><span>Bookings</span><strong>{totalBookings.toLocaleString()}</strong></div>
                 <div><span>Avg. order</span><strong>{formatCurrency(averageOrder)}</strong></div>
+                <div><span>Cancellations</span><strong>{cancellations.toLocaleString()}</strong></div>
               </div>
             </div>
             {filteredTransactions.length === 0 ? (
@@ -366,26 +357,6 @@ export default function ReportsPage() {
               </div>
             </section>
           </div>
-
-          <section className="sales-report-panel sales-payment-panel" aria-labelledby="payment-channel-title">
-            <header className="sales-report-panel-header"><h2 id="payment-channel-title">By payment channel</h2></header>
-            {paymentChannels.length === 0 ? (
-              <p className="sales-report-empty">No payment data in this period.</p>
-            ) : (
-              <div className="sales-payment-list">
-                {paymentChannels.map((channel) => {
-                  const percentage = totalRevenue ? (channel.revenue / totalRevenue) * 100 : 0;
-                  return (
-                    <div className="sales-payment-row" key={channel.name}>
-                      <strong>{channel.name}</strong>
-                      <div className="sales-payment-track" aria-hidden="true"><span style={{ width: `${percentage}%` }} /></div>
-                      <p><b>{formatCurrency(channel.revenue)}</b><span> · {channel.payments} {channel.payments === 1 ? "payment" : "payments"} · {percentage.toFixed(1)}%</span></p>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
         </>
       )}
     </div>

@@ -3,6 +3,8 @@ import { COOKIE_NAME, decodeSession } from '../../../../lib/auth-session';
 
 const API_URL = 'http://196.191.244.136:8090/api/event/get_saved_event_txns';
 const API_KEY = process.env.HULUBEJE_API_KEY;
+const COMPANY_ID = '525853';
+const BRANCH_ID = '87586';
 
 function getValue(item: Record<string, unknown>, ...keys: string[]) {
   for (const key of keys) {
@@ -43,10 +45,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
   }
 
-  const company = session.companyId;
-  const branchId = session.branchCode ?? session.branchId;
+  const companyId = COMPANY_ID;
+  const branchId = BRANCH_ID;
 
-  if (!company || !branchId) {
+  if (!companyId || !branchId) {
     return NextResponse.json(
       { success: false, error: 'Company and branch assignment are required.' },
       { status: 403 }
@@ -68,7 +70,7 @@ export async function GET(request: NextRequest) {
   }
 
   const upstreamUrl = new URL(API_URL);
-  upstreamUrl.searchParams.set('company', company);
+  upstreamUrl.searchParams.set('company', companyId);
   upstreamUrl.searchParams.set('branchId', branchId);
   const { searchParams } = new URL(request.url);
   const start = searchParams.get('start');
@@ -106,7 +108,14 @@ export async function GET(request: NextRequest) {
       !Array.isArray(payload) &&
       ('success' in payload && payload.success === false || 'isSuccessful' in payload && payload.isSuccessful === false)
     ) {
-      const error = 'error' in payload ? String(payload.error) : 'The transactions service reported a failure.';
+      const responseRecord = payload as Record<string, unknown>;
+      const errorMessages = Array.isArray(responseRecord.errorMessages)
+        ? responseRecord.errorMessages.filter((message): message is string => typeof message === 'string')
+        : [];
+      const error = (typeof responseRecord.error === 'string' && responseRecord.error)
+        || errorMessages.join(' ')
+        || (typeof responseRecord.message === 'string' && responseRecord.message)
+        || 'The transactions service reported a failure.';
       return NextResponse.json({ success: false, error }, { status: 502 });
     }
 

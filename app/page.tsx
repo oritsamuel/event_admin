@@ -141,7 +141,6 @@ export default function EventManagement() {
   const [filterDateTo, setFilterDateTo] = useState<string>('');
   const [selectedTicket, setSelectedTicket] = useState<TicketTransaction | null>(null);
   const [isScanOpen, setIsScanOpen] = useState(false);
-  const [alreadyRedeemed, setAlreadyRedeemed] = useState(false);
   const [scanValue, setScanValue] = useState('');
   const [scanError, setScanError] = useState('');
   const [cameraReady, setCameraReady] = useState(false);
@@ -165,19 +164,19 @@ export default function EventManagement() {
       }
 
       const session = await sessionResponse.json();
-      const company = String(session.companyId ?? '');
-      const branchId = String(session.branchCode ?? session.branchId ?? '');
-      if (!company || !branchId) {
+      const companyId = String(session.companyId ?? '');
+      const branchId = String(session.branchId ?? session.branchCode ?? '');
+      if (!companyId || !branchId) {
         setError(true);
         setLoading(false);
         return;
       }
 
-      setAssignment({ companyId: company, branchId });
+      setAssignment({ companyId, branchId });
 
       async function fetchTransactions() {
       try {
-        const res = await fetch(`/api/event/get_saved_event_txns?company=${encodeURIComponent(company)}&branchId=${encodeURIComponent(branchId)}&t=${Date.now()}`);
+        const res = await fetch(`/api/event/get_saved_event_txns?companyId=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchId)}&t=${Date.now()}`);
         const payload = await res.json();
 
         const isSuccessfulResponse =
@@ -388,17 +387,7 @@ export default function EventManagement() {
         return;
       }
 
-      const ticket = mapApiTransactionToTicket(result.data);
-      if (ticket.status === 'Redeemed') {
-        setAlreadyRedeemed(true);
-        setIsScanOpen(false);
-        setScanValue('');
-        setScanError('');
-        stopCamera();
-        return;
-      }
-
-      openTicketDetails(ticket);
+      openTicketDetails(mapApiTransactionToTicket(result.data));
       setIsScanOpen(false);
       setScanValue('');
       setScanError('');
@@ -530,7 +519,6 @@ export default function EventManagement() {
   }, []);
 
   const openScanModal = () => {
-    setAlreadyRedeemed(false);
     scanAttemptIdRef.current += 1;
     activeScanRequestRef.current?.abort();
     activeScanRequestRef.current = null;
@@ -588,39 +576,6 @@ export default function EventManagement() {
     await fetch('/api/auth/logout', { method: 'POST' });
     router.replace('/login');
   };
-
-  if (alreadyRedeemed) {
-    return (
-      <main className="already-redeemed-screen">
-        <div className="already-redeemed-content">
-          <div className="already-redeemed-icon" aria-hidden="true">
-            <svg viewBox="0 0 120 120" fill="none">
-              <circle cx="60" cy="60" r="53" className="redeemed-icon-halo" />
-              <circle cx="60" cy="60" r="39" className="redeemed-icon-ring" />
-              <path d="m45 45 30 30m0-30L45 75" className="redeemed-icon-cross" />
-              <path d="m94 22 5-13m8 23 11-9" className="redeemed-icon-rays" />
-            </svg>
-          </div>
-          <h1>Already Redeemed</h1>
-          <p>This ticket has already been redeemed. Thank you!</p>
-          <button type="button" className="redeemed-scan-again" onClick={openScanModal}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3" />
-              <path d="M8 8h3v3H8zm5 0h3m-3 3v5m3-5h1m-9 2h3m3 1h3" />
-            </svg>
-            <span>Scan Another Ticket</span>
-          </button>
-          <button type="button" className="redeemed-home-link" onClick={() => {
-            setAlreadyRedeemed(false);
-            router.push('/');
-          }}>
-            Go to Home
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6" /></svg>
-          </button>
-        </div>
-      </main>
-    );
-  }
 
   return (
     <>
