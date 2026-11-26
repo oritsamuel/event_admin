@@ -1,302 +1,392 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
-type Transaction = {
-  id: string;
-  customerName: string;
-  eventName: string;
-  eventOrganizer?: string;
-  quantity: number;
-  totalPrice: number;
-  eventDateTime: string;
-  status: string;
-  ticketType?: string;
+type Transaction = Record<string, unknown>;
+
+type DailyRevenue = {
+  date: Date;
+  revenue: number;
 };
 
-type Summary = {
-  totalRevenue: number;
-  revenueChangePercent: number;
-  totalBookings: number;
-  bookingsChangePercent: number;
-  totalRedeemed: number;
-  redeemedPercent: number;
-  notRedeemed: number;
-  notRedeemedPercent: number;
-  remainingTickets: number;
-  eventCapacity: number;
+type EventPerformance = {
+  name: string;
+  organizer: string;
+  sold: number;
+  redeemed: number;
+  revenue: number;
 };
+
+type TicketTier = {
+  name: string;
+  tickets: number;
+  revenue: number;
+};
+
+type PaymentChannel = {
+  name: string;
+  payments: number;
+  revenue: number;
+};
+
+const REPORT_RANGES = [7, 14, 30] as const;
+
+function valueFor(transaction: Transaction, ...keys: string[]) {
+  const actualKey = Object.keys(transaction).find((key) =>
+    keys.some((wanted) => wanted.toLowerCase() === key.toLowerCase())
+  );
+  return actualKey ? transaction[actualKey] : undefined;
+}
+
+function textFor(transaction: Transaction, ...keys: string[]) {
+  const value = valueFor(transaction, ...keys);
+  return value === null || value === undefined ? "" : String(value).trim();
+}
+
+function numberFor(transaction: Transaction, ...keys: string[]) {
+  const value = Number(valueFor(transaction, ...keys));
+  return Number.isFinite(value) ? value : 0;
+}
+
+function formatCurrency(value: number) {
+  return `${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`;
+}
+
+function dateKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function formatAxisValue(value: number) {
+  if (value >= 1000) {
+    return `${(value / 1000).toLocaleString("en-US", { maximumFractionDigits: 1 })}k`;
+  }
+  return value.toLocaleString("en-US", { maximumFractionDigits: 1 });
+}
+
+function reportDate(transaction: Transaction) {
+  const value = textFor(transaction, "bookingDateTime", "issuedDate", "createdDate");
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? date : null;
+}
+
+function buildDailyRevenue(transactions: Transaction[], rangeDays: number, today: Date): DailyRevenue[] {
+  const days = Array.from({ length: rangeDays }, (_, index) => {
+    const date = new Date(today);
+    date.setDate(today.getDate() - rangeDays + 1 + index);
+    return { date, revenue: 0 };
+  });
+  const revenueByDate = new Map(days.map((day) => [dateKey(day.date), 0]));
+
+  transactions.forEach((transaction) => {
+    const date = reportDate(transaction);
+    if (!date) return;
+    const key = dateKey(date);
+    if (revenueByDate.has(key)) {
+      revenueByDate.set(key, (revenueByDate.get(key) ?? 0) + numberFor(transaction, "totalPrice", "totalAmount"));
+    }
+  });
+
+  return days.map((day) => ({ ...day, revenue: revenueByDate.get(dateKey(day.date)) ?? 0 }));
+}
+
+function RevenueBars({ data }: { data: DailyRevenue[] }) {
+  const width = 1000;
+  const height = 220;
+  const left = 55;
+  const right = 12;
+  const top = 10;
+  const bottom = 32;
+  const plotWidth = width - left - right;
+  const plotHeight = height - top - bottom;
+  const maximum = Math.max(1, ...data.map((day) => day.revenue));
+  const slot = plotWidth / Math.max(data.length, 1);
+  const barWidth = Math.min(24, slot * 0.64);
+  const labelIndexes = Array.from({ length: Math.min(6, data.length) }, (_, index) =>
+    Math.round(index * (data.length - 1) / Math.max(1, Math.min(6, data.length) - 1))
+  );
+
+  return (
+    <div className="sales-chart-wrap">
+      <svg className="sales-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Daily revenue for selected period">
+        {[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
+          const y = top + plotHeight - fraction * plotHeight;
+          return (
+            <g key={fraction}>
+              <line x1={left} x2={width - right} y1={y} y2={y} className="sales-chart-grid" />
+              <text x={left - 9} y={y + 4} textAnchor="end" className="sales-chart-label">{formatAxisValue(maximum * fraction)}</text>
+            </g>
+          );
+        })}
+        {data.map((day, index) => {
+          const barHeight = (day.revenue / maximum) * plotHeight;
+          const x = left + index * slot + (slot - barWidth) / 2;
+          const y = top + plotHeight - barHeight;
+          return (
+            <g key={dateKey(day.date)}>
+              <rect x={x} y={y} width={barWidth} height={barHeight} rx="2" className="sales-chart-bar">
+                <title>{`${day.date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}: ${formatCurrency(day.revenue)}`}</title>
+              </rect>
+              {labelIndexes.includes(index) && (
+                <text x={x + barWidth / 2} y={height - 8} textAnchor="middle" className="sales-chart-label">
+                  {day.date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function buildEventPerformance(transactions: Transaction[]): EventPerformance[] {
+  const events = new Map<string, EventPerformance>();
+  transactions.forEach((transaction) => {
+    const name = textFor(transaction, "eventName", "event_name", "event") || "Event details unavailable";
+    const organizer = textFor(transaction, "eventOrganizerName", "eventOrganizer", "organizer_name");
+    const key = `${name.toLowerCase()}-${organizer.toLowerCase()}`;
+    const event = events.get(key) ?? { name, organizer, sold: 0, redeemed: 0, revenue: 0 };
+    const quantity = numberFor(transaction, "quantity", "qty") || 1;
+    const status = textFor(transaction, "status", "state", "lastStateDesc").toLowerCase();
+    event.sold += quantity;
+    if (status.includes("redeem")) event.redeemed += quantity;
+    event.revenue += numberFor(transaction, "totalPrice", "totalAmount");
+    events.set(key, event);
+  });
+
+  return [...events.values()].sort((first, second) => second.revenue - first.revenue);
+}
+
+function buildTicketTiers(transactions: Transaction[]): TicketTier[] {
+  const tiers = new Map<string, TicketTier>();
+  transactions.forEach((transaction) => {
+    const name = textFor(transaction, "ticketType", "ticket_type") || "Other";
+    const tier = tiers.get(name) ?? { name, tickets: 0, revenue: 0 };
+    tier.tickets += numberFor(transaction, "quantity", "qty") || 1;
+    tier.revenue += numberFor(transaction, "totalPrice", "totalAmount");
+    tiers.set(name, tier);
+  });
+
+  const order = ["Regular", "VIP", "VVIP"];
+  return [...tiers.values()].sort((first, second) => {
+    const firstOrder = order.indexOf(first.name);
+    const secondOrder = order.indexOf(second.name);
+    if (firstOrder < 0 && secondOrder < 0) return second.tickets - first.tickets;
+    return (firstOrder < 0 ? order.length : firstOrder) - (secondOrder < 0 ? order.length : secondOrder);
+  });
+}
+
+function buildPaymentChannels(transactions: Transaction[]): PaymentChannel[] {
+  const channels = new Map<string, PaymentChannel>();
+  transactions.forEach((transaction) => {
+    const name = textFor(transaction, "paymentMethod", "payment_method", "paymentMethodDesc") || "Other";
+    const channel = channels.get(name) ?? { name, payments: 0, revenue: 0 };
+    channel.payments += 1;
+    channel.revenue += numberFor(transaction, "totalPrice", "totalAmount");
+    channels.set(name, channel);
+  });
+
+  return [...channels.values()].sort((first, second) => second.revenue - first.revenue);
+}
 
 export default function ReportsPage() {
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [summary, setSummary] = useState<Summary | null>(null);
-  const [filterEvent, setFilterEvent] = useState<string>("all");
-  const [search, setSearch] = useState<string>("");
+  const [companyName, setCompanyName] = useState("");
+  const [rangeDays, setRangeDays] = useState<(typeof REPORT_RANGES)[number]>(30);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    let mounted = true;
+    let active = true;
 
-    (async () => {
-      const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
-      if (!sessionResponse.ok) {
-        router.replace('/login');
-        return;
-      }
-
-      const session = await sessionResponse.json();
-      const company = String(session.companyId ?? '');
-      const branchId = String(session.branchCode ?? session.branchId ?? '');
-      if (!company || !branchId) {
-        setError('Company or branch assignment is missing from the authenticated session.');
-        setLoading(false);
-        return;
-      }
-
+    async function loadReportData() {
       try {
-        const res = await fetch(`/api/event/get_saved_event_txns?company=${encodeURIComponent(company)}&branchId=${encodeURIComponent(branchId)}&t=${Date.now()}`);
-        if (!res.ok) throw new Error("Failed to fetch transactions");
-        const json = await res.json();
-        if (!mounted) return;
-        setTransactions(json.data || []);
-        setSummary(json.summary || null);
-      } catch (e: unknown) {
-        setError(e instanceof Error ? e.message : "Unknown error");
+        const [sessionResponse, transactionResponse] = await Promise.all([
+          fetch("/api/auth/session", { cache: "no-store" }),
+          fetch(`/api/event/get_saved_event_txns?t=${Date.now()}`, { cache: "no-store" }),
+        ]);
+
+        if (!sessionResponse.ok) {
+          router.replace("/login");
+          return;
+        }
+
+        const session = await sessionResponse.json();
+        const payload = await transactionResponse.json().catch(() => null);
+        if (!transactionResponse.ok || payload?.success !== true || !Array.isArray(payload.data)) {
+          throw new Error(payload?.error || "Unable to load sales report data.");
+        }
+
+        if (active) {
+          setCompanyName(String(session.companyName ?? "").trim());
+          setTransactions(payload.data as Transaction[]);
+        }
+      } catch (loadError) {
+        if (active) setError(loadError instanceof Error ? loadError.message : "Unable to load sales report data.");
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
-    })();
+    }
+
+    void loadReportData();
     return () => {
-      mounted = false;
+      active = false;
     };
   }, [router]);
 
-  const events = useMemo(() => {
-    const s = new Set<string>();
-    transactions.forEach((t) => s.add(t.eventName));
-    return ["all", ...Array.from(s)];
-  }, [transactions]);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const rangeStart = new Date(today);
+  rangeStart.setDate(today.getDate() - rangeDays + 1);
+  const filteredTransactions = transactions.filter((transaction) => {
+    const date = reportDate(transaction);
+    return !!date && date >= rangeStart && date < new Date(today.getTime() + 24 * 60 * 60 * 1000);
+  });
+  const dailyRevenue = buildDailyRevenue(filteredTransactions, rangeDays, today);
+  const totalRevenue = filteredTransactions.reduce((sum, transaction) => sum + numberFor(transaction, "totalPrice", "totalAmount"), 0);
+  const totalTickets = filteredTransactions.reduce((sum, transaction) => sum + (numberFor(transaction, "quantity", "qty") || 1), 0);
+  const totalBookings = filteredTransactions.length;
+  const averageOrder = totalBookings ? totalRevenue / totalBookings : 0;
+  const events = buildEventPerformance(filteredTransactions);
+  const tiers = buildTicketTiers(filteredTransactions);
+  const tierTotal = tiers.reduce((sum, tier) => sum + tier.tickets, 0);
+  const paymentChannels = buildPaymentChannels(filteredTransactions);
 
-  const filtered = useMemo(() => {
-    return transactions.filter((t) => {
-      if (filterEvent !== "all" && t.eventName !== filterEvent) return false;
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        return (
-          t.customerName.toLowerCase().includes(q) ||
-          t.id.toLowerCase().includes(q) ||
-          t.eventName.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [transactions, filterEvent, search]);
-
-  function fmt(n?: number) {
-    if (n == null) return "—";
-    return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function exportReport() {
+    const rows = [
+      ["Date", "Event", "Ticket type", "Tickets", "Revenue", "Status"],
+      ...filteredTransactions.map((transaction) => [
+        textFor(transaction, "bookingDateTime", "issuedDate", "createdDate"),
+        textFor(transaction, "eventName", "event_name", "event"),
+        textFor(transaction, "ticketType", "ticket_type"),
+        String(numberFor(transaction, "quantity", "qty") || 1),
+        String(numberFor(transaction, "totalPrice", "totalAmount")),
+        textFor(transaction, "status", "state", "lastStateDesc"),
+      ]),
+    ];
+    const csv = rows.map((row) => row.map((field) => `"${field.replaceAll('"', '""')}"`).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `sales-report-${rangeDays}-days.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return (
-    <div className="event-dashboard event-report-page">
-      <div className="glass-panel">
-        <div className="table-header">
-          <div className="table-title">Reports</div>
-
-          <div>
-            <select
-              className="filter-select"
-              value={filterEvent}
-              onChange={(e) => setFilterEvent(e.target.value)}
-              aria-label="Filter by event"
-            >
-              {events.map((ev) => (
-                <option key={ev} value={ev}>
-                  {ev === "all" ? "All events" : ev}
-                </option>
-              ))}
-            </select>
-          </div>
+    <div className="sales-reports-page">
+      <header className="sales-reports-header">
+        <div>
+          <h1>Sales <span>Reports</span></h1>
+          <p>Performance across events, tiers and time{companyName ? ` · ${companyName}` : ""}.</p>
         </div>
-
-        <div style={{ padding: "1.25rem" }}>
-          {loading ? (
-            <p>Loading reports…</p>
-          ) : error ? (
-            <p style={{ color: "var(--danger)" }}>Error: {error}</p>
-          ) : (
-            <>
-              <div className="stats-grid">
-                <div className="stat-card">
-                  <div className="stat-title">Total Revenue</div>
-                  <div className="stat-value highlight">{summary ? fmt(summary.totalRevenue) : "—"}</div>
-                  <div className={`stat-sub ${summary && summary.revenueChangePercent > 0 ? "up" : summary && summary.revenueChangePercent < 0 ? "down" : "neutral"}`}>
-                    {summary ? `${summary.revenueChangePercent}% vs yesterday` : ""}
-                  </div>
-                </div>
-
-                <div className="stat-card">
-                  <div className="stat-title">Bookings</div>
-                  <div className="stat-value">{summary ? summary.totalBookings : "—"}</div>
-                  <div className={`stat-sub ${summary && summary.bookingsChangePercent > 0 ? "up" : summary && summary.bookingsChangePercent < 0 ? "down" : "neutral"}`}>
-                    {summary ? `${summary.bookingsChangePercent}% vs yesterday` : ""}
-                  </div>
-                </div>
-
-                <div className="stat-card">
-                  <div className="stat-title">Redeemed</div>
-                  <div className="stat-value">{summary ? `${summary.redeemedPercent}%` : "—"}</div>
-                  <div className="stat-sub neutral">{summary ? `${summary.totalRedeemed} tickets redeemed` : ""}</div>
-                </div>
-
-                <div className="stat-card">
-                  <div className="stat-title">Not Redeemed</div>
-                  <div className="stat-value">{summary ? `${summary.notRedeemed}` : "—"}</div>
-                  <div className="stat-sub neutral">{summary ? `${summary.notRedeemedPercent}%` : ""}</div>
-                </div>
-
-                <div className="stat-card">
-                  <div className="stat-title">Remaining Tickets</div>
-                  <div className="stat-value">{summary ? summary.remainingTickets : "—"}</div>
-                  <div className="stat-sub neutral">Capacity: {summary ? summary.eventCapacity : "—"}</div>
-                </div>
-              </div>
-
-              <div className="filter-bar">
-                <div className="filter-search-wrap">
-                  <div className="filter-search-icon">🔍</div>
-                  <input
-                    className="filter-search"
-                    placeholder="Search by customer, voucher or event"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </div>
-                <div style={{ marginLeft: "auto" }}>
-                  <button
-                    className="btn-clear-filters"
-                    onClick={() => {
-                      setSearch("");
-                      setFilterEvent("all");
-                    }}
-                  >
-                    Clear filters
-                  </button>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: '1fr 360px', alignItems: 'start' }}>
-                <div className="glass-panel" style={{ padding: '1rem' }}>
-                  <h3 style={{ margin: '0 0 0.75rem 0' }}>Revenue by Event</h3>
-                  <EventRevenueChart transactions={filtered} />
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                  <div className="glass-panel" style={{ padding: '1rem' }}>
-                    <h4 style={{ margin: '0 0 0.5rem 0' }}>Status Breakdown</h4>
-                    <StatusBreakdown transactions={filtered} />
-                  </div>
-
-                  <div className="glass-panel" style={{ padding: '1rem' }}>
-                    <h4 style={{ margin: '0 0 0.5rem 0' }}>Ticket Type Share</h4>
-                    <TicketTypeShare transactions={filtered} />
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
+        <div className="sales-report-actions">
+          <div className="sales-range-control" role="group" aria-label="Report date range">
+            {REPORT_RANGES.map((days) => (
+              <button key={days} type="button" className={rangeDays === days ? "is-active" : ""} aria-pressed={rangeDays === days} onClick={() => setRangeDays(days)}>
+                {days} days
+              </button>
+            ))}
+          </div>
+          <button type="button" className="sales-export-button" onClick={exportReport} disabled={loading || !!error}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4" /><path d="M5 15v4h14v-4" /></svg>
+            Export
+          </button>
         </div>
-      </div>
-    </div>
-  );
-}
+      </header>
 
-function EventRevenueChart({ transactions }: { transactions: Transaction[] }) {
-  const groups: { label: string; revenue: number }[] = [];
-  const map = new Map<string, number>();
-  transactions.forEach((t) => map.set(t.eventName, (map.get(t.eventName) || 0) + t.totalPrice));
-  map.forEach((v, k) => groups.push({ label: k, revenue: v }));
-  groups.sort((a, b) => b.revenue - a.revenue);
-
-  const max = Math.max(1, ...groups.map((g) => g.revenue));
-  const height = 140;
-
-  return (
-    <div style={{ width: '100%' }}>
-      {groups.length === 0 ? (
-        <div style={{ color: 'var(--text-muted)' }}>No data for selected filters.</div>
+      {loading ? (
+        <div className="sales-report-state" role="status">Loading sales report...</div>
+      ) : error ? (
+        <div className="sales-report-state sales-report-error" role="alert">{error}</div>
       ) : (
-        <svg viewBox={`0 0 ${groups.length * 80} ${height}`} width="100%" height={height} preserveAspectRatio="xMidYMid meet">
-          {groups.map((g, i) => {
-            const bw = 40;
-            const x = i * 80 + 20;
-            const h = Math.max(4, Math.round((g.revenue / max) * (height - 30)));
-            const y = height - h - 20;
-            return (
-              <g key={g.label}>
-                <rect x={x} y={y} width={bw} height={h} rx={6} fill="var(--accent)" opacity={0.95} />
-                <text x={x + bw / 2} y={height - 4} fontSize={11} textAnchor="middle" fill="var(--text-secondary)">{g.label}</text>
-                <text x={x + bw / 2} y={y - 6} fontSize={11} textAnchor="middle" fill="var(--text-primary)">{Math.round(g.revenue)}</text>
-              </g>
-            );
-          })}
-        </svg>
-      )}
-    </div>
-  );
-}
-
-function StatusBreakdown({ transactions }: { transactions: Transaction[] }) {
-  const counts = transactions.reduce((acc: Record<string, number>, t) => {
-    acc[t.status] = (acc[t.status] || 0) + t.quantity;
-    return acc;
-  }, {});
-  const total = Object.values(counts).reduce((s, v) => s + v, 0) || 1;
-  const colors: Record<string, string> = { Redeemed: 'var(--success)', Booked: 'var(--info)', Used: 'var(--accent)', Pending: 'var(--warning)' };
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-      {Object.entries(counts).length === 0 ? (
-        <div style={{ color: 'var(--text-muted)' }}>No status data</div>
-      ) : (
-        Object.entries(counts).map(([k, v]) => (
-          <div key={k} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <div style={{ width: '8rem', color: 'var(--text-secondary)', fontWeight: 700 }}>{k}</div>
-            <div style={{ flex: 1, height: '12px', background: 'var(--border-color)', borderRadius: 8, overflow: 'hidden' }}>
-              <div style={{ width: `${Math.round((v / total) * 100)}%`, height: '12px', background: colors[k] || 'var(--accent)', borderRadius: 8 }} />
+        <>
+          <section className="sales-revenue-panel" aria-labelledby="sales-revenue-title">
+            <div className="sales-revenue-header">
+              <div>
+                <p id="sales-revenue-title">Revenue in the last {rangeDays} days</p>
+                <strong>{formatCurrency(totalRevenue)}</strong>
+              </div>
+              <div className="sales-summary-metrics">
+                <div><span>Tickets</span><strong>{totalTickets.toLocaleString()}</strong></div>
+                <div><span>Bookings</span><strong>{totalBookings.toLocaleString()}</strong></div>
+                <div><span>Avg. order</span><strong>{formatCurrency(averageOrder)}</strong></div>
+              </div>
             </div>
-            <div style={{ width: '3.25rem', textAlign: 'right', color: 'var(--text-primary)', fontWeight: 700 }}>{v}</div>
-          </div>
-        ))
-      )}
-    </div>
-  );
-}
+            {filteredTransactions.length === 0 ? (
+              <p className="sales-report-empty">No transactions in this date range.</p>
+            ) : (
+              <RevenueBars data={dailyRevenue} />
+            )}
+          </section>
 
-function TicketTypeShare({ transactions }: { transactions: Transaction[] }) {
-  const counts = transactions.reduce((acc: Record<string, number>, t) => {
-    acc[t.ticketType as string] = (acc[t.ticketType as string] || 0) + t.quantity;
-    return acc;
-  }, {});
-  const total = Object.values(counts).reduce((s, v) => s + v, 0) || 1;
+          <div className="sales-report-breakdown">
+            <section className="sales-report-panel" aria-labelledby="event-performance-title">
+              <header className="sales-report-panel-header"><h2 id="event-performance-title">Event performance</h2></header>
+              <div className="sales-report-table-scroll">
+                <table className="sales-report-table">
+                  <thead>
+                    <tr><th>Event</th><th>Sold</th><th>Redeemed</th><th>Revenue</th></tr>
+                  </thead>
+                  <tbody>
+                    {events.length === 0 ? (
+                      <tr><td className="sales-report-no-rows" colSpan={4}>No event performance data for this period.</td></tr>
+                    ) : events.map((event) => (
+                      <tr key={`${event.name}-${event.organizer}`}>
+                        <td className="sales-report-event-cell"><strong>{event.name}</strong><span>{event.organizer || "Organizer unavailable"}</span></td>
+                        <td>{event.sold.toLocaleString()}</td>
+                        <td>{event.redeemed.toLocaleString()} / {event.sold.toLocaleString()}</td>
+                        <td className="sales-report-event-revenue">{formatCurrency(event.revenue)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-      {Object.entries(counts).length === 0 ? (
-        <div style={{ color: 'var(--text-muted)' }}>No ticket type data</div>
-      ) : (
-        Object.entries(counts).map(([k, v]) => (
-          <div key={k} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <div style={{ width: '8rem', color: 'var(--text-secondary)', fontWeight: 700 }}>{k}</div>
-            <div style={{ flex: 1, height: '12px', background: 'var(--border-color)', borderRadius: 8, overflow: 'hidden' }}>
-              <div style={{ width: `${Math.round((v / total) * 100)}%`, height: '12px', background: 'var(--accent)', borderRadius: 8 }} />
-            </div>
-            <div style={{ width: '3.25rem', textAlign: 'right', color: 'var(--text-primary)', fontWeight: 700 }}>{v}</div>
+            <section className="sales-report-panel sales-tier-panel" aria-labelledby="ticket-tier-title">
+              <header className="sales-report-panel-header"><h2 id="ticket-tier-title">Ticket tier mix</h2></header>
+              <div className="sales-tier-list">
+                {tiers.length === 0 ? (
+                  <p className="sales-report-empty">No ticket tiers in this period.</p>
+                ) : tiers.map((tier) => {
+                  const percentage = tierTotal ? (tier.tickets / tierTotal) * 100 : 0;
+                  return (
+                    <div className="sales-tier" key={tier.name}>
+                      <div className="sales-tier-heading"><strong>{tier.name}</strong><b>{percentage.toFixed(1)}%</b></div>
+                      <div className="sales-tier-track" aria-hidden="true"><span style={{ width: `${percentage}%` }} /></div>
+                      <p>{tier.tickets.toLocaleString()} tickets · {formatCurrency(tier.revenue)}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
           </div>
-        ))
+
+          <section className="sales-report-panel sales-payment-panel" aria-labelledby="payment-channel-title">
+            <header className="sales-report-panel-header"><h2 id="payment-channel-title">By payment channel</h2></header>
+            {paymentChannels.length === 0 ? (
+              <p className="sales-report-empty">No payment data in this period.</p>
+            ) : (
+              <div className="sales-payment-list">
+                {paymentChannels.map((channel) => {
+                  const percentage = totalRevenue ? (channel.revenue / totalRevenue) * 100 : 0;
+                  return (
+                    <div className="sales-payment-row" key={channel.name}>
+                      <strong>{channel.name}</strong>
+                      <div className="sales-payment-track" aria-hidden="true"><span style={{ width: `${percentage}%` }} /></div>
+                      <p><b>{formatCurrency(channel.revenue)}</b><span> · {channel.payments} {channel.payments === 1 ? "payment" : "payments"} · {percentage.toFixed(1)}%</span></p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </>
       )}
     </div>
   );

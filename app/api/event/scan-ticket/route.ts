@@ -223,7 +223,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ success: true, data: matchingTransaction });
+    const ticketState = String(getValue(matchingTransaction, 'lastStateDesc', 'state', 'status') ?? '').toLowerCase();
+    return NextResponse.json({
+      success: true,
+      data: {
+        ...matchingTransaction,
+        status: ticketState.includes('redeem') ? 'Redeemed' : 'Booked',
+      },
+    });
   } catch {
     return NextResponse.json({ success: false, error: 'Could not reach the event service. Please try again.' }, { status: 502 });
   }

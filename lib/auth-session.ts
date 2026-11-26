@@ -4,6 +4,7 @@ export type AuthContext = {
   user: Record<string, unknown>;
   token?: string;
   companyId?: string;
+  companyName?: string;
   branchId?: string;
   branchCode?: string;
   merchantId?: string;

@@ -55,7 +55,7 @@ function buildSummaryFromTransactions(transactions: TicketTransaction[]): Summar
 
 function mapApiTransactionToTicket(transaction: Record<string, unknown>): TicketTransaction {
   const status = String(
-    transaction.status ?? transaction.state ?? transaction.statusName ?? 'Booked'
+    transaction.lastStateDesc ?? transaction.state ?? transaction.status ?? 'Booked'
   ).toLowerCase();
 
   const ticketType = String(transaction.ticketType ?? transaction.ticket_type ?? 'Regular');
@@ -141,6 +141,7 @@ export default function EventManagement() {
   const [filterDateTo, setFilterDateTo] = useState<string>('');
   const [selectedTicket, setSelectedTicket] = useState<TicketTransaction | null>(null);
   const [isScanOpen, setIsScanOpen] = useState(false);
+  const [alreadyRedeemed, setAlreadyRedeemed] = useState(false);
   const [scanValue, setScanValue] = useState('');
   const [scanError, setScanError] = useState('');
   const [cameraReady, setCameraReady] = useState(false);
@@ -387,7 +388,17 @@ export default function EventManagement() {
         return;
       }
 
-      openTicketDetails(mapApiTransactionToTicket(result.data));
+      const ticket = mapApiTransactionToTicket(result.data);
+      if (ticket.status === 'Redeemed') {
+        setAlreadyRedeemed(true);
+        setIsScanOpen(false);
+        setScanValue('');
+        setScanError('');
+        stopCamera();
+        return;
+      }
+
+      openTicketDetails(ticket);
       setIsScanOpen(false);
       setScanValue('');
       setScanError('');
@@ -519,6 +530,7 @@ export default function EventManagement() {
   }, []);
 
   const openScanModal = () => {
+    setAlreadyRedeemed(false);
     scanAttemptIdRef.current += 1;
     activeScanRequestRef.current?.abort();
     activeScanRequestRef.current = null;
@@ -576,6 +588,39 @@ export default function EventManagement() {
     await fetch('/api/auth/logout', { method: 'POST' });
     router.replace('/login');
   };
+
+  if (alreadyRedeemed) {
+    return (
+      <main className="already-redeemed-screen">
+        <div className="already-redeemed-content">
+          <div className="already-redeemed-icon" aria-hidden="true">
+            <svg viewBox="0 0 120 120" fill="none">
+              <circle cx="60" cy="60" r="53" className="redeemed-icon-halo" />
+              <circle cx="60" cy="60" r="39" className="redeemed-icon-ring" />
+              <path d="m45 45 30 30m0-30L45 75" className="redeemed-icon-cross" />
+              <path d="m94 22 5-13m8 23 11-9" className="redeemed-icon-rays" />
+            </svg>
+          </div>
+          <h1>Already Redeemed</h1>
+          <p>This ticket has already been redeemed. Thank you!</p>
+          <button type="button" className="redeemed-scan-again" onClick={openScanModal}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3" />
+              <path d="M8 8h3v3H8zm5 0h3m-3 3v5m3-5h1m-9 2h3m3 1h3" />
+            </svg>
+            <span>Scan Another Ticket</span>
+          </button>
+          <button type="button" className="redeemed-home-link" onClick={() => {
+            setAlreadyRedeemed(false);
+            router.push('/');
+          }}>
+            Go to Home
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6" /></svg>
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <>
@@ -647,7 +692,7 @@ export default function EventManagement() {
       {/* HEADER */}
       <header className="header animate-fade-in delay-1">
         <div>
-          <h1>Event <span>Tickets</span></h1>
+          <h1>Event <span>Management</span></h1>
           <p>Real-time overview of ticket sales and revenue.</p>
         </div>
         <div className="logo-container">

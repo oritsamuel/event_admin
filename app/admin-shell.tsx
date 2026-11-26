@@ -1,0 +1,164 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+
+type SessionProfile = {
+  companyId: string;
+  companyName: string;
+  personName: string;
+};
+
+const navigation = [
+  { label: "Dashboard", href: "/dashboard", icon: "grid" },
+  { label: "Event Management", href: "/", icon: "grid" },
+  { label: "Customers", href: "/customers", icon: "people" },
+  { label: "Reports", href: "/report", icon: "chart" },
+] as const;
+
+function valueFor(record: Record<string, unknown>, ...keys: string[]) {
+  const actualKey = Object.keys(record).find((key) =>
+    keys.some((wanted) => wanted.toLowerCase() === key.toLowerCase())
+  );
+  const value = actualKey ? record[actualKey] : undefined;
+  return typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+}
+
+function getPersonName(user: Record<string, unknown>) {
+  const name = [
+    valueFor(user, "firstName", "givenName"),
+    valueFor(user, "middleName"),
+    valueFor(user, "lastName", "surname", "familyName"),
+  ].filter(Boolean).join(" ");
+
+  return name || valueFor(user, "fullName", "name", "userName", "username", "email") || "Signed-in user";
+}
+
+function getInitials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "HB";
+}
+
+function NavigationIcon({ name }: { name: (typeof navigation)[number]["icon"] }) {
+  const common = {
+    width: 18,
+    height: 18,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.7,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true as const,
+  };
+
+  if (name === "grid") {
+    return <svg {...common}><rect x="3.5" y="3.5" width="7" height="7" rx="1" /><rect x="13.5" y="3.5" width="7" height="7" rx="1" /><rect x="3.5" y="13.5" width="7" height="7" rx="1" /><rect x="13.5" y="13.5" width="7" height="7" rx="1" /></svg>;
+  }
+  if (name === "ticket") {
+    return <svg {...common}><path d="M4 6.5h16v4a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z" /><path d="M12 7v2m0 2v2m0 2v2" /></svg>;
+  }
+  if (name === "people") {
+    return <svg {...common}><circle cx="9" cy="8" r="3" /><path d="M3.5 20v-1.5a5.5 5.5 0 0 1 11 0V20z" /><path d="M16 5.5a3 3 0 0 1 0 5.8m1 3.2a5 5 0 0 1 3.5 4.8V20h-3" /></svg>;
+  }
+  return <svg {...common}><path d="M4 19.5h16" /><path d="M6.5 16V10m5 6V5m5 11v-8" /></svg>;
+}
+
+export default function AdminShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [profile, setProfile] = useState<SessionProfile | null>(null);
+  const [checkingSession, setCheckingSession] = useState(pathname !== "/login");
+
+  useEffect(() => {
+    if (pathname === "/login") {
+      return;
+    }
+
+    let active = true;
+
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) {
+          router.replace("/login");
+          return;
+        }
+
+        const session = await response.json();
+        const user = session.user && typeof session.user === "object"
+          ? session.user as Record<string, unknown>
+          : {};
+        const companyId = String(session.companyId ?? "").trim();
+        const companyName = String(session.companyName ?? "").trim();
+
+        if (active) {
+          setProfile({
+            companyId,
+            companyName: companyName || (companyId ? `Company ${companyId}` : "Company"),
+            personName: getPersonName(user),
+          });
+        }
+      })
+      .catch(() => router.replace("/login"))
+      .finally(() => {
+        if (active) setCheckingSession(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [pathname, router]);
+
+  if (pathname === "/login") {
+    return children;
+  }
+
+  if (checkingSession || !profile) {
+    return <main className="admin-shell-loading" aria-live="polite">Loading workspace...</main>;
+  }
+
+  return (
+    <div className="admin-shell">
+      <aside className="admin-sidebar" aria-label="Primary navigation">
+        <div className="admin-brand">
+          <div className="admin-brand-mark" aria-hidden="true">HB</div>
+          <div className="admin-brand-copy">
+            <div className="admin-brand-title">
+              <span>Hulubeje</span>
+              <span className="admin-brand-separator">x</span>
+              <span className="admin-brand-company" title={profile.companyName}>{profile.companyName}</span>
+            </div>
+            <div className="admin-brand-subtitle">Admin · Organizer</div>
+          </div>
+        </div>
+
+        <nav className="admin-nav">
+          {navigation.map((item) => {
+            const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`admin-nav-link${active ? " is-active" : ""}`}
+                aria-current={active ? "page" : undefined}
+              >
+                <NavigationIcon name={item.icon} />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="admin-profile">
+          <div className="admin-profile-avatar" aria-hidden="true">{getInitials(profile.personName)}</div>
+          <div className="admin-profile-copy">
+            <strong title={profile.personName}>{profile.personName}</strong>
+            <span>Signed-in user</span>
+          </div>
+        </div>
+      </aside>
+
+      <main className="admin-main">{children}</main>
+    </div>
+  );
+}

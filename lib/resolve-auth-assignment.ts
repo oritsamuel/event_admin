@@ -4,6 +4,7 @@ type Merchant = Record<string, unknown>;
 
 type ResolvedAssignment = {
   companyId?: string;
+  companyName?: string;
   merchantId?: string;
   branchId?: string;
   branchCode?: string;
@@ -47,16 +48,19 @@ export async function resolveAuthAssignment(loginPayload: unknown): Promise<Reso
     return assignment;
   }
 
+  const companyIdentifiers = [assignment.merchantId, assignment.companyId]
+    .filter((value): value is string => Boolean(value));
   const merchant = merchants.find((item) => {
     const internalId = scalar(item, ['id', 'merchantId', 'companyInternalId']);
     const code = scalar(item, ['code', 'companyCode', 'companyId']);
-    return !!assignment.merchantId && (internalId === assignment.merchantId || code === assignment.merchantId);
+    return companyIdentifiers.some((identifier) => internalId === identifier || code === identifier);
   });
 
   if (merchant) {
     assignment.merchantId = scalar(merchant, ['id', 'merchantId']) ?? assignment.merchantId;
     assignment.companyId = scalar(merchant, ['code', 'companyCode', 'companyId'])
       || scalar(merchant, ['id']);
+    assignment.companyName = scalar(merchant, ['name', 'companyName', 'merchantName', 'displayName']);
   } else if (!assignment.companyId && assignment.merchantId) {
     assignment.companyId = assignment.merchantId;
   }

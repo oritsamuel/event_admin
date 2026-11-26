@@ -14,6 +14,11 @@ function getValue(item: Record<string, unknown>, ...keys: string[]) {
   return undefined;
 }
 
+function getTicketStatus(item: Record<string, unknown>) {
+  const state = String(getValue(item, 'lastStateDesc', 'state', 'status') ?? '').toLowerCase();
+  return state.includes('redeem') ? 'Redeemed' : 'Booked';
+}
+
 function buildSummary(transactions: Array<Record<string, unknown>>) {
   const totalRevenue = transactions.reduce((sum, transaction) => sum + (Number(transaction.totalAmount ?? transaction.totalPrice ?? 0) || 0), 0);
   const totalBookings = transactions.reduce((sum, transaction) => sum + (Number(transaction.quantity ?? transaction.qty ?? 1) || 0), 0);
@@ -126,7 +131,7 @@ export async function GET(request: NextRequest) {
       paymentReference: getValue(item, 'paymentReference', 'payment_ref', 'paymentRefNumber', 'reference') ?? 'N/A',
       totalPrice: Number(getValue(item, 'totalAmount', 'totalPrice', 'grandTotal', 'total', 'price') ?? 0) || 0,
       quantity: Number(getValue(item, 'quantity', 'qty') ?? 1) || 1,
-      status: String(getValue(item, 'status', 'state', 'statusName', 'lastStateDesc') ?? 'Booked'),
+      status: getTicketStatus(item),
       ticketType: String(getValue(item, 'ticketType', 'ticket_type') ?? 'Regular'),
       invitedToName: getValue(item, 'invitedToName', 'invited_name') ?? '',
       invitedContact: getValue(item, 'invitedContact', 'invited_contact') ?? '',
