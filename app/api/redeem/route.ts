@@ -18,10 +18,10 @@ export async function POST(request: NextRequest) {
   }
 
   const companyId = session.companyId;
-  const branchId = session.branchId ?? session.branchCode;
+  const branchCode = session.branchCode;
   const userId = session.userId;
-  if (!companyId || !branchId) {
-    return NextResponse.json({ success: false, error: 'Company and branch assignment are required.' }, { status: 403 });
+  if (!companyId || !branchCode) {
+    return NextResponse.json({ success: false, error: 'Company and branch code assignments are required.' }, { status: 403 });
   }
 
   if (!API_KEY) {
@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
 
     try {
       const response = await fetch(
-        `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchId)}&voucherId=${encodeURIComponent(voucherId)}${userId ? `&userId=${encodeURIComponent(userId)}` : ''}`,
+        `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchCode)}&voucherId=${encodeURIComponent(voucherId)}${userId ? `&userId=${encodeURIComponent(userId)}` : ''}`,
         {
           method: 'GET',
           headers: {
