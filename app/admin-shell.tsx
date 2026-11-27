@@ -12,7 +12,7 @@ type SessionProfile = {
 
 const navigation = [
   { label: "Dashboard", href: "/dashboard", icon: "grid" },
-  { label: "Event Management", href: "/", icon: "grid" },
+  { label: "Event Management", href: "/", icon: "event" },
   { label: "Customers", href: "/customers", icon: "people" },
   { label: "Reports", href: "/report", icon: "chart" },
 ] as const;
@@ -55,6 +55,9 @@ function NavigationIcon({ name }: { name: (typeof navigation)[number]["icon"] })
   if (name === "grid") {
     return <svg {...common}><rect x="3.5" y="3.5" width="7" height="7" rx="1" /><rect x="13.5" y="3.5" width="7" height="7" rx="1" /><rect x="3.5" y="13.5" width="7" height="7" rx="1" /><rect x="13.5" y="13.5" width="7" height="7" rx="1" /></svg>;
   }
+  if (name === "event") {
+    return <svg {...common}><rect x="3.5" y="5" width="17" height="15.5" rx="2" /><path d="M8 3v4M16 3v4M3.5 9.5h17" /><path d="m8.5 14 2 2 5-5" /></svg>;
+  }
   if (name === "people") {
     return <svg {...common}><circle cx="9" cy="8" r="3" /><path d="M3.5 20v-1.5a5.5 5.5 0 0 1 11 0V20z" /><path d="M16 5.5a3 3 0 0 1 0 5.8m1 3.2a5 5 0 0 1 3.5 4.8V20h-3" /></svg>;
   }
@@ -66,6 +69,11 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const router = useRouter();
   const [profile, setProfile] = useState<SessionProfile | null>(null);
   const [checkingSession, setCheckingSession] = useState(pathname !== "/login");
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.replace("/login");
+  };
 
   useEffect(() => {
     if (pathname === "/login") {
@@ -118,7 +126,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     <div className="admin-shell">
       <aside className="admin-sidebar" aria-label="Primary navigation">
         <div className="admin-brand">
-          <div className="admin-brand-mark" aria-hidden="true">HB</div>
+   
+          <img src="HB.png" className="admin-brand-mark" aria-hidden="true"></img>
           <div className="admin-brand-copy">
             <div className="admin-brand-title">
               <span>Hulubeje</span>
@@ -150,7 +159,10 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           <div className="admin-profile-avatar" aria-hidden="true">{getInitials(profile.personName)}</div>
           <div className="admin-profile-copy">
             <strong title={profile.personName}>{profile.personName}</strong>
-            <span>Signed-in user</span>
+          
+            <button type="button" className="admin-logout-button" onClick={handleLogout}>
+              Log out
+            </button>
           </div>
         </div>
       </aside>

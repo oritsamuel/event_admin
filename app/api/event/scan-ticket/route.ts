@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { COOKIE_NAME, decodeSession } from '../../../../lib/auth-session';
+import { COOKIE_NAME, createScanProof, decodeSession } from '../../../../lib/auth-session';
 
 const API_URL = 'http://196.191.244.136:8090/api/event/get_saved_event_txns';
 const API_KEY = process.env.HULUBEJE_API_KEY;
@@ -173,7 +173,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ success: true, data: matchingTransaction });
+    const scanProof = createScanProof({
+      voucherId,
+      companyId,
+      branchId: session.branchCode || branchId,
+    });
+    return NextResponse.json({ success: true, data: matchingTransaction, scanProof });
   } catch {
     return NextResponse.json({ success: false, error: 'Could not reach the event service. Please try again.' }, { status: 502 });
   }

@@ -27,6 +27,51 @@ export function encodeSession(context: AuthContext) {
   return `${payload}.${signature}`;
 }
 
+export type ScanProof = {
+  voucherId: string;
+  companyId: string;
+  branchId: string;
+  expiresAt: number;
+};
+
+export function createScanProof(context: { voucherId: string; companyId: string; branchId: string }) {
+  const secret = getSigningSecret();
+  if (!secret) throw new Error('Authentication signing configuration is missing.');
+
+  const proof: ScanProof = {
+    ...context,
+    expiresAt: Date.now() + 5 * 60 * 1000,
+  };
+  const payload = Buffer.from(JSON.stringify(proof)).toString('base64url');
+  const signature = createHmac('sha256', secret).update(payload).digest('base64url');
+  return `${payload}.${signature}`;
+}
+
+export function verifyScanProof(value: string | undefined, context: { voucherId: string; companyId: string; branchId: string }) {
+  const secret = getSigningSecret();
+  if (!secret || !value) return false;
+
+  const parts = value.split('.');
+  if (parts.length !== 2) return false;
+
+  const [payload, signature] = parts;
+  const expected = createHmac('sha256', secret).update(payload).digest('base64url');
+  const signatureBuffer = Buffer.from(signature);
+  const expectedBuffer = Buffer.from(expected);
+  if (signatureBuffer.length !== expectedBuffer.length) return false;
+  if (!timingSafeEqual(signatureBuffer, expectedBuffer)) return false;
+
+  try {
+    const proof = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as ScanProof;
+    return proof.expiresAt > Date.now()
+      && proof.voucherId === context.voucherId
+      && proof.companyId === context.companyId
+      && proof.branchId === context.branchId;
+  } catch {
+    return false;
+  }
+}
+
 export function decodeSession(value: string | undefined): AuthContext | null {
   const secret = getSigningSecret();
   if (!secret || !value) return null;

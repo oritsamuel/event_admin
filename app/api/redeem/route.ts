@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { COOKIE_NAME, decodeSession } from '../../../lib/auth-session';
+import { COOKIE_NAME, decodeSession, verifyScanProof } from '../../../lib/auth-session';
 
 const API_URL = 'http://196.191.244.136:8090';
 const API_KEY = process.env.HULUBEJE_API_KEY;
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { voucherId } = body as { voucherId?: unknown };
+    const { voucherId, scanProof } = body as { voucherId?: unknown; scanProof?: unknown };
     const redeemIdentifier = voucherId !== undefined && voucherId !== null
       ? String(voucherId).trim()
       : '';
@@ -42,6 +42,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: 'Missing required field: voucherId' },
         { status: 400 }
+      );
+    }
+
+    if (
+      typeof scanProof !== 'string'
+      || !verifyScanProof(scanProof, {
+        voucherId: redeemIdentifier,
+        companyId,
+        branchId: branchCode,
+      })
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Scan this ticket successfully before redeeming it.' },
+        { status: 403 }
       );
     }
 

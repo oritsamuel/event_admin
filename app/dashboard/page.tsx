@@ -276,7 +276,7 @@ export default function DashboardPage() {
           <section className="overview-events-panel" aria-labelledby="overview-events-title">
             <div className="overview-events-header">
               <h2 id="overview-events-title">All events</h2>
-              <Link href="/event-tickets">All tickets <span aria-hidden="true">→</span></Link>
+              
             </div>
 
             {events.length === 0 ? (

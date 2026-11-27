@@ -24,6 +24,12 @@ type TicketTier = {
   revenue: number;
 };
 
+type PaymentChannel = {
+  name: string;
+  payments: number;
+  revenue: number;
+};
+
 const REPORT_RANGES = [7, 14, 30] as const;
 
 function valueFor(transaction: Transaction, ...keys: string[]) {
@@ -171,6 +177,19 @@ function buildTicketTiers(transactions: Transaction[]): TicketTier[] {
   });
 }
 
+function buildPaymentChannels(transactions: Transaction[]): PaymentChannel[] {
+  const channels = new Map<string, PaymentChannel>();
+  transactions.forEach((transaction) => {
+    const name = textFor(transaction, "paymentMethod", "payment_method", "paymentChannel", "payment_channel") || "Unknown";
+    const channel = channels.get(name) ?? { name, payments: 0, revenue: 0 };
+    channel.payments += 1;
+    channel.revenue += numberFor(transaction, "totalPrice", "totalAmount");
+    channels.set(name, channel);
+  });
+
+  return [...channels.values()].sort((first, second) => second.revenue - first.revenue);
+}
+
 function isCancellation(transaction: Transaction) {
   return [
     textFor(transaction, "state"),
@@ -243,6 +262,8 @@ export default function ReportsPage() {
   const events = buildEventPerformance(filteredTransactions);
   const tiers = buildTicketTiers(filteredTransactions);
   const tierTotal = tiers.reduce((sum, tier) => sum + tier.tickets, 0);
+  const paymentChannels = buildPaymentChannels(filteredTransactions);
+  const paymentTotal = paymentChannels.reduce((sum, channel) => sum + channel.revenue, 0);
 
   function exportReport() {
     const rows = [
@@ -339,23 +360,45 @@ export default function ReportsPage() {
               </div>
             </section>
 
-            <section className="sales-report-panel sales-tier-panel" aria-labelledby="ticket-tier-title">
-              <header className="sales-report-panel-header"><h2 id="ticket-tier-title">Ticket tier mix</h2></header>
-              <div className="sales-tier-list">
-                {tiers.length === 0 ? (
-                  <p className="sales-report-empty">No ticket tiers in this period.</p>
-                ) : tiers.map((tier) => {
-                  const percentage = tierTotal ? (tier.tickets / tierTotal) * 100 : 0;
-                  return (
-                    <div className="sales-tier" key={tier.name}>
-                      <div className="sales-tier-heading"><strong>{tier.name}</strong><b>{percentage.toFixed(1)}%</b></div>
-                      <div className="sales-tier-track" aria-hidden="true"><span style={{ width: `${percentage}%` }} /></div>
-                      <p>{tier.tickets.toLocaleString()} tickets · {formatCurrency(tier.revenue)}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
+            <div className="sales-report-right-rail">
+              <section className="sales-report-panel sales-tier-panel" aria-labelledby="ticket-tier-title">
+                <header className="sales-report-panel-header"><h2 id="ticket-tier-title">Ticket tier mix</h2></header>
+                <div className="sales-tier-list">
+                  {tiers.length === 0 ? (
+                    <p className="sales-report-empty">No ticket tiers in this period.</p>
+                  ) : tiers.map((tier) => {
+                    const percentage = tierTotal ? (tier.tickets / tierTotal) * 100 : 0;
+                    return (
+                      <div className="sales-tier" key={tier.name}>
+                        <div className="sales-tier-heading"><strong>{tier.name}</strong><b>{percentage.toFixed(1)}%</b></div>
+                        <div className="sales-tier-track" aria-hidden="true"><span style={{ width: `${percentage}%` }} /></div>
+                        <p>{tier.tickets.toLocaleString()} tickets · {formatCurrency(tier.revenue)}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className="sales-report-panel sales-payment-panel" aria-labelledby="payment-channel-title">
+                <header className="sales-report-panel-header"><h2 id="payment-channel-title">By payment channel</h2></header>
+                <div className="sales-payment-list">
+                  {paymentChannels.length === 0 ? (
+                    <p className="sales-report-empty">No payment channels in this period.</p>
+                  ) : paymentChannels.map((channel) => {
+                    const percentage = paymentTotal ? (channel.revenue / paymentTotal) * 100 : 0;
+                    return (
+                      <div className="sales-payment" key={channel.name}>
+                        <div className="sales-payment-heading">
+                          <strong>{channel.name}</strong>
+                          <b>{formatCurrency(channel.revenue)} · {channel.payments.toLocaleString()} payments · {percentage.toFixed(1)}%</b>
+                        </div>
+                        <div className="sales-payment-track" aria-hidden="true"><span style={{ width: `${percentage}%` }} /></div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
           </div>
         </>
       )}

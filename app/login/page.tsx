@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -52,12 +53,7 @@ export default function LoginPage() {
       <aside className="login-brand-panel">
         <div className="login-brand-inner">
           <div className="login-icon-wrap" aria-hidden="true">
-            <svg viewBox="0 0 64 64" className="login-icon" role="img">
-              <circle cx="21" cy="24" r="8" fill="none" stroke="currentColor" strokeWidth="3" />
-              <circle cx="43" cy="24" r="8" fill="none" stroke="currentColor" strokeWidth="3" />
-              <path d="M13 48c2.8-7 8.6-10.5 18-10.5s15.2 3.5 18 10.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-              <path d="M21 18.5c0-5.2 4.8-8.5 11-8.5s11 3.3 11 8.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" opacity="0.7" />
-            </svg>
+            <Image className="login-logo-image" src="/HB.png" alt="" width={84} height={84} />
           </div>
 
           <h1>Hulubeje</h1>
