@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
 
   const companyId = session.companyId;
   const branchCode = session.branchCode;
-  const userId = session.userId;
+  const userId = '3';
   if (!companyId || !branchCode) {
     return NextResponse.json({ success: false, error: 'Company and branch code assignments are required.' }, { status: 403 });
   }
@@ -46,12 +46,12 @@ export async function POST(request: NextRequest) {
     }
 
     try {
-      const upstreamUrl = `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchCode)}&voucherId=${encodeURIComponent(redeemIdentifier)}${userId ? `&userId=${encodeURIComponent(userId)}` : ''}`;
+      const upstreamUrl = `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchCode)}&voucherId=${encodeURIComponent(redeemIdentifier)}&userId=${encodeURIComponent(userId)}`;
       console.info('Redeeming ticket upstream:', {
         companyId,
         branchCode,
         voucherId: redeemIdentifier,
-        userId: userId || null,
+        userId,
       });
       const response = await fetch(
         upstreamUrl,
