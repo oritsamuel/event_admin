@@ -130,6 +130,7 @@ export async function GET(request: NextRequest) {
       ...item,
       customerName: getValue(item, 'ticketHolder', 'customerName', 'customer_name', 'consigneeName', 'name') ?? 'N/A',
       customerContact: getValue(item, 'ticketHolderPhone', 'customerContact', 'customer_contact', 'contact', 'phone') ?? 'N/A',
+      voucherId: getValue(item, 'voucherId', 'voucher_id') ?? '',
       voucherCode: getValue(item, 'voucherCode', 'voucher_code', 'code') ?? 'N/A',
       bookingDateTime: getValue(item, 'issuedDate', 'bookingDateTime', 'booking_date', 'createdDate') ?? new Date().toISOString(),
       eventName: getValue(item, 'eventName', 'event_name', 'event') ?? 'N/A',

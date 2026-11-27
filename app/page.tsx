@@ -515,8 +515,7 @@ export default function EventManagement() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          voucherId: ticket.voucherId || ticket.id,
-          voucherCode: ticket.voucherCode,
+          voucherId: ticket.voucherId,
         }),
       });
 

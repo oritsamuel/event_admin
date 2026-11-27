@@ -33,16 +33,14 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { voucherId, voucherCode } = body as { voucherId?: unknown; voucherCode?: unknown };
-    const redeemIdentifier = voucherId !== undefined && voucherId !== null && String(voucherId).trim()
+    const { voucherId } = body as { voucherId?: unknown };
+    const redeemIdentifier = voucherId !== undefined && voucherId !== null
       ? String(voucherId).trim()
-      : voucherCode !== undefined && voucherCode !== null
-        ? String(voucherCode).trim()
-        : '';
+      : '';
 
     if (!redeemIdentifier) {
       return NextResponse.json(
-        { success: false, error: 'Missing required field: voucherId or voucherCode' },
+        { success: false, error: 'Missing required field: voucherId' },
         { status: 400 }
       );
     }
