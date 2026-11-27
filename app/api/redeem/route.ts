@@ -46,8 +46,15 @@ export async function POST(request: NextRequest) {
     }
 
     try {
+      const upstreamUrl = `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchCode)}&voucherId=${encodeURIComponent(redeemIdentifier)}${userId ? `&userId=${encodeURIComponent(userId)}` : ''}`;
+      console.info('Redeeming ticket upstream:', {
+        companyId,
+        branchCode,
+        voucherId: redeemIdentifier,
+        userId: userId || null,
+      });
       const response = await fetch(
-        `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchCode)}&voucherId=${encodeURIComponent(redeemIdentifier)}${userId ? `&userId=${encodeURIComponent(userId)}` : ''}`,
+        upstreamUrl,
         {
           method: 'GET',
           headers: {
@@ -59,7 +66,15 @@ export async function POST(request: NextRequest) {
       );
 
       if (response.ok) {
-        const redeemResult = await response.json() as Record<string, unknown>;
+        const responseText = await response.text();
+        let redeemResult: Record<string, unknown> = {};
+        try {
+          redeemResult = responseText ? JSON.parse(responseText) as Record<string, unknown> : {};
+        } catch {
+          console.error('Redemption returned invalid JSON:', responseText);
+          return NextResponse.json({ success: false, error: responseText || 'The redemption service returned an invalid response.' }, { status: 502 });
+        }
+        console.info('Redemption upstream response:', redeemResult);
         if (redeemResult.isSuccessful === false || redeemResult.success === false) {
           const errorMessages = Array.isArray(redeemResult.errorMessages)
             ? redeemResult.errorMessages.filter((message): message is string => typeof message === 'string')
@@ -67,6 +82,7 @@ export async function POST(request: NextRequest) {
           const error = errorMessages.join(' ')
             || (typeof redeemResult.error === 'string' ? redeemResult.error : '')
             || (typeof redeemResult.message === 'string' ? redeemResult.message : '')
+            || (typeof redeemResult.errorMessage === 'string' ? redeemResult.errorMessage : '')
             || 'The redemption service could not redeem this ticket.';
 
           return NextResponse.json({ success: false, error }, { status: 502 });
