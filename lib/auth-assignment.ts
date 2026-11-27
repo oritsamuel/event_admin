@@ -39,7 +39,11 @@ export function extractAssignment(loginPayload: unknown) {
 }
 
 export function extractUserId(payload: unknown) {
-  return firstScalar(findValues(payload, ['userId', 'id', 'memberId', 'customerId', 'staffId']));
+  for (const key of ['userId', 'memberId', 'customerId', 'staffId', 'id']) {
+    const value = firstScalar(findValues(payload, [key]));
+    if (value) return value;
+  }
+  return undefined;
 }
 
 export function extractToken(payload: unknown) {

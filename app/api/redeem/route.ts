@@ -33,18 +33,23 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { voucherId } = body as { voucherId?: unknown };
+    const { voucherId, voucherCode } = body as { voucherId?: unknown; voucherCode?: unknown };
+    const redeemIdentifier = voucherId !== undefined && voucherId !== null && String(voucherId).trim()
+      ? String(voucherId).trim()
+      : voucherCode !== undefined && voucherCode !== null
+        ? String(voucherCode).trim()
+        : '';
 
-    if ((typeof voucherId !== 'string' && typeof voucherId !== 'number') || String(voucherId).trim() === '') {
+    if (!redeemIdentifier) {
       return NextResponse.json(
-        { success: false, error: 'Missing required field: voucherId' },
+        { success: false, error: 'Missing required field: voucherId or voucherCode' },
         { status: 400 }
       );
     }
 
     try {
       const response = await fetch(
-        `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchCode)}&voucherId=${encodeURIComponent(voucherId)}${userId ? `&userId=${encodeURIComponent(userId)}` : ''}`,
+        `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchCode)}&voucherId=${encodeURIComponent(redeemIdentifier)}${userId ? `&userId=${encodeURIComponent(userId)}` : ''}`,
         {
           method: 'GET',
           headers: {

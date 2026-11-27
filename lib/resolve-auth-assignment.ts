@@ -79,7 +79,7 @@ export async function resolveAuthAssignment(loginPayload: unknown): Promise<Reso
     const branch = branches.find((item) => {
       const internalId = scalar(item, ['id', 'branchId', 'branchInternalId']);
       const code = scalar(item, ['code', 'branchCode', 'branchNumber']);
-      return (!!assignment.branchId && internalId === assignment.branchId)
+      return (!!assignment.branchId && (internalId === assignment.branchId || code === assignment.branchId))
         || (!!assignment.branchCode && (code === assignment.branchCode || internalId === assignment.branchCode));
     });
 

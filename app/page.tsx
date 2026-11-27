@@ -10,6 +10,7 @@ type TicketTransaction = {
   customerName: string;
   customerContact: string;
   ticketHolderPhone: string;
+  voucherId: string;
   voucherCode: string;
   bookingDateTime: string;
   eventName: string;
@@ -69,6 +70,7 @@ function mapApiTransactionToTicket(transaction: Record<string, unknown>): Ticket
     customerName: String(transaction.ticketHolder ?? transaction.customerName ?? transaction.customer_name ?? transaction.name ?? 'N/A'),
     customerContact: String(transaction.ticketHolderPhone ?? transaction.customerContact ?? transaction.customer_contact ?? transaction.contact ?? 'N/A'),
     ticketHolderPhone: String(transaction.ticketHolderPhone ?? transaction.customerContact ?? transaction.customer_contact ?? transaction.contact ?? transaction.paymentPhone ?? transaction.payment_phone ?? 'N/A'),
+    voucherId: String(transaction.voucherId ?? transaction.voucher_id ?? ''),
     voucherCode: String(transaction.voucherCode ?? transaction.voucher_code ?? transaction.code ?? 'N/A'),
     bookingDateTime: String(transaction.issuedDate ?? transaction.bookingDateTime ?? transaction.booking_date ?? transaction.createdDate ?? new Date().toISOString()),
     eventName: String(transaction.eventName ?? transaction.event_name ?? transaction.event ?? 'N/A'),
@@ -513,7 +515,8 @@ export default function EventManagement() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          voucherId: ticket.id,
+          voucherId: ticket.voucherId || ticket.id,
+          voucherCode: ticket.voucherCode,
         }),
       });
 
