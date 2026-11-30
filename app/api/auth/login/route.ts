@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { COOKIE_NAME, encodeSession } from '../../../../lib/auth-session';
 import { extractPermissions, extractToken, extractUserId } from '../../../../lib/auth-assignment';
 import { resolveAuthAssignment } from '../../../../lib/resolve-auth-assignment';
+import { decodeTenantAssignment } from '../../../../lib/tenant-link';
 
 const API_URL = 'https://v7-hulubeje.cnetcommerce.com/api/auth/login';
 const API_KEY = process.env.HULUBEJE_API_KEY;
@@ -45,33 +46,6 @@ function getErrorMessage(payload: LoginResponse, fallback: string) {
   return payload.message ?? payload.error ?? fallback;
 }
 
-function decodeTenantAssignment(value: unknown) {
-  if (value === undefined) return null;
-  if (typeof value !== 'string' || value.length > 1024) return undefined;
-
-  const encoded = value.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
-  if (!/^[A-Za-z0-9+/]+$/.test(encoded) || encoded.length % 4 === 1) return undefined;
-
-  try {
-    const json = Buffer.from(encoded, 'base64').toString('utf8');
-    if (Buffer.from(json, 'utf8').toString('base64').replace(/=+$/, '') !== encoded) return undefined;
-    const data: unknown = JSON.parse(json);
-    if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined;
-
-    const record = data as Record<string, unknown>;
-    const companyId = record.companyId;
-    const branchId = record.branchId;
-    const isValidId = (id: unknown) =>
-      (typeof id === 'string' || typeof id === 'number')
-      && /^[A-Za-z0-9_-]{1,64}$/.test(String(id).trim());
-
-    if (!isValidId(companyId) || !isValidId(branchId)) return undefined;
-    return { companyId: String(companyId).trim(), branchId: String(branchId).trim() };
-  } catch {
-    return undefined;
-  }
-}
-
 export async function POST(request: Request) {
   let credentials: {
     phoneNumber?: unknown;
@@ -86,7 +60,7 @@ export async function POST(request: Request) {
   }
 
   const linkAssignment = decodeTenantAssignment(credentials.data);
-  if (linkAssignment === undefined) {
+  if (!linkAssignment) {
     return NextResponse.json(
       { success: false, error: 'The company link is invalid. Open the link provided by your administrator.' },
       { status: 400 }
@@ -146,25 +120,29 @@ export async function POST(request: Request) {
       );
     }
 
+    const assignedCompany = await resolveAuthAssignment(payload);
+    const assignedCompanyIds = [assignedCompany.companyId, assignedCompany.merchantId]
+      .filter((companyId): companyId is string => typeof companyId === 'string' && companyId.trim().length > 0)
+      .map((companyId) => companyId.trim());
+
+    if (!assignedCompanyIds.includes(linkAssignment.companyId)) {
+      return NextResponse.json(
+        { success: false, error: 'This account is not assigned to the company in this link.' },
+        { status: 403 }
+      );
+    }
+
     const data = payload.data && typeof payload.data === 'object'
       ? payload.data as Record<string, unknown>
       : payload;
-    const resolvedAssignment = await resolveAuthAssignment(payload);
-    const assignment = {
-      ...resolvedAssignment,
-      companyId: linkAssignment?.companyId || resolvedAssignment.companyId,
-      companyName: linkAssignment ? undefined : resolvedAssignment.companyName,
-      merchantId: linkAssignment ? undefined : resolvedAssignment.merchantId,
-      branchId: linkAssignment?.branchId || resolvedAssignment.branchId,
-      branchCode: linkAssignment?.branchId || resolvedAssignment.branchCode,
-    };
-
     const context = {
       user: publicProfile(data),
       userId: extractUserId(payload),
       token: extractToken(payload),
       permissions: extractPermissions(payload),
-      ...assignment,
+      companyId: linkAssignment.companyId,
+      branchId: linkAssignment.branchId,
+      branchCode: linkAssignment.branchId,
     };
 
     const response = NextResponse.json({

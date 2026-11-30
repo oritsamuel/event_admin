@@ -164,10 +164,15 @@ export default function EventManagement() {
 
   useEffect(() => {
     async function loadDashboard() {
+      const data = new URLSearchParams(window.location.search).get('data');
+      if (!data) {
+        router.replace('/login');
+        return;
+      }
+
       const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
       if (!sessionResponse.ok) {
-        const data = new URLSearchParams(window.location.search).get('data');
-        router.replace(data ? `/login?data=${encodeURIComponent(data)}` : '/login');
+        router.replace(`/login?data=${encodeURIComponent(data)}`);
         return;
       }
 
