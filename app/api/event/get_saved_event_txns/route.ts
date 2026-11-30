@@ -3,8 +3,6 @@ import { COOKIE_NAME, decodeSession } from '../../../../lib/auth-session';
 
 const API_URL = 'http://196.191.244.136:8090/api/event/get_saved_event_txns';
 const API_KEY = process.env.HULUBEJE_API_KEY;
-const COMPANY_ID = '525853';
-const BRANCH_ID = '87586';
 
 function getValue(item: Record<string, unknown>, ...keys: string[]) {
   for (const key of keys) {
@@ -45,8 +43,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
   }
 
-  const companyId = COMPANY_ID;
-  const branchId = BRANCH_ID;
+  const companyId = session.companyId;
+  const branchId = session.branchId ?? session.branchCode;
 
   if (!companyId || !branchId) {
     return NextResponse.json(

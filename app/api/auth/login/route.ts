@@ -45,16 +45,52 @@ function getErrorMessage(payload: LoginResponse, fallback: string) {
   return payload.message ?? payload.error ?? fallback;
 }
 
+function decodeTenantAssignment(value: unknown) {
+  if (value === undefined) return null;
+  if (typeof value !== 'string' || value.length > 1024) return undefined;
+
+  const encoded = value.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+  if (!/^[A-Za-z0-9+/]+$/.test(encoded) || encoded.length % 4 === 1) return undefined;
+
+  try {
+    const json = Buffer.from(encoded, 'base64').toString('utf8');
+    if (Buffer.from(json, 'utf8').toString('base64').replace(/=+$/, '') !== encoded) return undefined;
+    const data: unknown = JSON.parse(json);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined;
+
+    const record = data as Record<string, unknown>;
+    const companyId = record.companyId;
+    const branchId = record.branchId;
+    const isValidId = (id: unknown) =>
+      (typeof id === 'string' || typeof id === 'number')
+      && /^[A-Za-z0-9_-]{1,64}$/.test(String(id).trim());
+
+    if (!isValidId(companyId) || !isValidId(branchId)) return undefined;
+    return { companyId: String(companyId).trim(), branchId: String(branchId).trim() };
+  } catch {
+    return undefined;
+  }
+}
+
 export async function POST(request: Request) {
   let credentials: {
     phoneNumber?: unknown;
     password?: unknown;
+    data?: unknown;
   };
 
   try {
     credentials = await request.json();
   } catch {
     return NextResponse.json({ success: false, error: 'Invalid login request.' }, { status: 400 });
+  }
+
+  const linkAssignment = decodeTenantAssignment(credentials.data);
+  if (linkAssignment === undefined) {
+    return NextResponse.json(
+      { success: false, error: 'The company link is invalid. Open the link provided by your administrator.' },
+      { status: 400 }
+    );
   }
 
   if (
@@ -116,9 +152,11 @@ export async function POST(request: Request) {
     const resolvedAssignment = await resolveAuthAssignment(payload);
     const assignment = {
       ...resolvedAssignment,
-      companyId: resolvedAssignment.companyId || '525853',
-      branchId: resolvedAssignment.branchId || '87586',
-      branchCode: resolvedAssignment.branchCode || '87586',
+      companyId: linkAssignment?.companyId || resolvedAssignment.companyId,
+      companyName: linkAssignment ? undefined : resolvedAssignment.companyName,
+      merchantId: linkAssignment ? undefined : resolvedAssignment.merchantId,
+      branchId: linkAssignment?.branchId || resolvedAssignment.branchId,
+      branchCode: linkAssignment?.branchId || resolvedAssignment.branchCode,
     };
 
     const context = {

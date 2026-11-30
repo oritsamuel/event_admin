@@ -85,7 +85,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     fetch("/api/auth/session", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) {
-          router.replace("/login");
+          const data = new URLSearchParams(window.location.search).get("data");
+          router.replace(data ? `/login?data=${encodeURIComponent(data)}` : "/login");
           return;
         }
 
@@ -104,7 +105,10 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           });
         }
       })
-      .catch(() => router.replace("/login"))
+      .catch(() => {
+        const data = new URLSearchParams(window.location.search).get("data");
+        router.replace(data ? `/login?data=${encodeURIComponent(data)}` : "/login");
+      })
       .finally(() => {
         if (active) setCheckingSession(false);
       });

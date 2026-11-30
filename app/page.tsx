@@ -166,7 +166,8 @@ export default function EventManagement() {
     async function loadDashboard() {
       const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
       if (!sessionResponse.ok) {
-        router.replace('/login');
+        const data = new URLSearchParams(window.location.search).get('data');
+        router.replace(data ? `/login?data=${encodeURIComponent(data)}` : '/login');
         return;
       }
 
@@ -183,7 +184,7 @@ export default function EventManagement() {
 
       async function fetchTransactions() {
       try {
-        const res = await fetch(`/api/event/get_saved_event_txns?companyId=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchId)}&t=${Date.now()}`);
+        const res = await fetch(`/api/event/get_saved_event_txns?t=${Date.now()}`);
         const payload = await res.json();
 
         const isSuccessfulResponse =

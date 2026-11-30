@@ -32,6 +32,7 @@ export default function LoginPage() {
         body: JSON.stringify({
           phoneNumber: phoneNumber.trim(),
           password,
+          data: new URLSearchParams(window.location.search).get("data") || undefined,
         }),
       });
       const result = await response.json();
