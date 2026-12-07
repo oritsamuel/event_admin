@@ -3,6 +3,13 @@ import { decodeTenantAssignment } from './lib/tenant-link';
 
 export function proxy(request: NextRequest) {
   const data = request.nextUrl.searchParams.get('data');
+  if (!data) {
+    if (request.nextUrl.pathname === '/' && !request.cookies.has('hulubeje_session')) {
+      return NextResponse.redirect(new URL('/login', request.url));
+    }
+    return NextResponse.next();
+  }
+
   const tenantAssignment = decodeTenantAssignment(data);
   if (!tenantAssignment) return new NextResponse(null, { status: 404 });
 

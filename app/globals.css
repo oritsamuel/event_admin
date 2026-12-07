@@ -70,6 +70,11 @@ body {
 .event-dashboard .header h1 span { color: #7d182b; }
 .event-dashboard .header p { margin: 0.3rem 0 0; color: #64748b; font-size: 0.9rem; }
 .event-dashboard .logo-image { max-height: 3rem; object-fit: contain; }
+.event-header-actions { display: flex; align-items: center; gap: 0.75rem; }
+.transactions-export-button { display: inline-flex; min-height: 35px; align-items: center; gap: 6px; padding: 0 11px; border: 1px solid #e0e5ec; border-radius: 7px; background: #fff; color: #263345; font-size: 0.625rem; font-weight: 650; cursor: pointer; }
+.transactions-export-button:hover { background: #f8fafc; }
+.transactions-export-button:disabled { cursor: not-allowed; opacity: 0.55; }
+.transactions-export-button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .event-dashboard .glass-panel,
 .event-dashboard .stat-card {
@@ -819,6 +824,7 @@ body {
   .event-dashboard { margin-left: 15rem; padding: calc(76px + 0.8rem) 0.8rem 0.8rem; }
   .event-dashboard .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .event-dashboard .header { align-items: flex-start; flex-direction: column; }
+  .event-dashboard .event-header-actions { align-self: flex-end; }
   .event-dashboard .logo-container { display: none; }
 }
 
@@ -863,15 +869,13 @@ body {
 }
 
 .admin-brand-mark {
-  display: grid;
   width: 44px;
   height: 44px;
-  flex: 0 0 34px;
-  place-items: center;
-  border-radius: 50%;
-  
-  font-size: 0.75rem;
-  font-weight: 800;
+  flex: 0 0 44px;
+  border: 1px solid #f0d7de;
+  border-radius: 9px;
+  background: #fff8fa;
+  object-fit: contain;
 }
 
 .admin-brand-copy,
@@ -883,16 +887,19 @@ body {
 
 .admin-brand-title {
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
   align-items: baseline;
-  gap: 5px;
-  color: #19212d;
-  font-size: 0.8125rem;
-  font-weight: 750;
+  gap: 6px;
+  color: #951d42;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25;
 }
 
-.admin-brand-separator { color: #9aa4b2; font-weight: 500; }
-.admin-brand-company { overflow: hidden; color: #445064; font-size: 0.75rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.admin-brand-title > span:first-child { flex: 0 0 auto; font-weight: 800; }
+.admin-brand-separator { flex: 0 0 auto; color: inherit; font-size: 0.875rem; font-weight: 500; }
+.admin-brand-company { max-width: 100%; flex: 0 0 auto; color: inherit; font-size: 0.6875rem; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; white-space: normal; }
 .admin-brand-subtitle { color: #718096; font-size: 0.625rem; }
 
 .admin-nav {
@@ -1048,6 +1055,8 @@ body {
 .customers-table-scroll { overflow-x: auto; }
 .customers-table { width: 100%; min-width: 600px; border-collapse: collapse; text-align: left; }
 .customers-table th { height: 35px; padding: 0 13px; border-top: 1px solid #e4e9ef; border-bottom: 1px solid #e4e9ef; color: #77869a; font-size: 0.5625rem; font-weight: 750; text-transform: uppercase; white-space: nowrap; }
+.customers-sort-button { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-transform: inherit; cursor: pointer; }
+.customers-sort-button:hover { color: #951d42; }
 .customers-table th:not(:first-child),
 .customers-table td:not(:first-child) { text-align: right; }
 .customers-table td { height: 48px; padding: 6px 13px; border-bottom: 1px solid #e5e9ef; color: #29364a; font-size: 0.625rem; white-space: nowrap; }
@@ -1056,6 +1065,10 @@ body {
 .customers-table tbody tr.is-selected { background: #fbf2f5; }
 .customers-table tbody tr:focus-visible { box-shadow: inset 0 0 0 2px #951d42; }
 .customers-table tbody tr:last-child td { border-bottom: 0; }
+.customers-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 13px; border-top: 1px solid #e4e9ef; color: #718096; font-size: 0.5625rem; }
+.customers-pagination > div { display: flex; align-items: center; gap: 9px; }
+.customers-pagination button { min-height: 28px; padding: 0 9px; border: 1px solid #dfe5ec; border-radius: 5px; background: #fff; color: #344156; font: inherit; cursor: pointer; }
+.customers-pagination button:disabled { cursor: not-allowed; opacity: 0.5; }
 .customers-person-cell { min-width: 160px; }
 .customers-person-cell strong,
 .customers-person-cell span { display: block; overflow: hidden; max-width: 190px; text-overflow: ellipsis; }
@@ -1142,10 +1155,6 @@ body {
 .sales-range-control button { min-height: 28px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #526075; font-size: 0.625rem; font-weight: 600; cursor: pointer; }
 .sales-range-control button:hover { background: #f3f5f8; }
 .sales-range-control button.is-active { background: #172033; color: #fff; }
-.sales-export-button { display: inline-flex; min-height: 35px; align-items: center; gap: 6px; padding: 0 11px; border: 1px solid #e0e5ec; border-radius: 7px; background: #fff; color: #263345; font-size: 0.625rem; font-weight: 650; cursor: pointer; }
-.sales-export-button:hover { background: #f8fafc; }
-.sales-export-button:disabled { cursor: not-allowed; opacity: 0.55; }
-.sales-export-button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .sales-revenue-panel,
 .sales-report-panel { overflow: hidden; border: 1px solid #e0e5ec; border-radius: 8px; background: #fff; }
 .sales-revenue-panel { padding: 17px 19px 10px; }

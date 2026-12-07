@@ -17,7 +17,8 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
 
 async function ValidatedLogin({ searchParams }: LoginPageProps) {
   const { data } = await searchParams;
-  if (!decodeTenantAssignment(data)) notFound();
+  const tenantData = typeof data === "string" && data.length > 0 ? data : undefined;
+  if (Array.isArray(data) || (tenantData && !decodeTenantAssignment(tenantData))) notFound();
 
-  return <LoginForm data={data as string} />;
+  return <LoginForm data={tenantData} />;
 }

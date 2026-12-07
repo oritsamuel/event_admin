@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -130,12 +131,11 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     <div className="admin-shell">
       <aside className="admin-sidebar" aria-label="Primary navigation">
         <div className="admin-brand">
-   
-          <img src="HB.png" className="admin-brand-mark" aria-hidden="true"></img>
+          <Image src="/HB.png" width={44} height={44} className="admin-brand-mark" alt="" aria-hidden="true" />
           <div className="admin-brand-copy">
             <div className="admin-brand-title">
               <span>Hulubeje</span>
-              <span className="admin-brand-separator">x</span>
+              <span className="admin-brand-separator">&times;</span>
               <span className="admin-brand-company" title={profile.companyName}>{profile.companyName}</span>
             </div>
             <div className="admin-brand-subtitle">Admin · Organizer</div>

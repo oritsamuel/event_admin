@@ -165,14 +165,9 @@ export default function EventManagement() {
   useEffect(() => {
     async function loadDashboard() {
       const data = new URLSearchParams(window.location.search).get('data');
-      if (!data) {
-        router.replace('/login');
-        return;
-      }
-
       const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
       if (!sessionResponse.ok) {
-        router.replace(`/login?data=${encodeURIComponent(data)}`);
+        router.replace(data ? `/login?data=${encodeURIComponent(data)}` : '/login');
         return;
       }
 
@@ -590,24 +585,30 @@ export default function EventManagement() {
     });
   };
 
-  const filtered = transactions.filter(t => {
-    const q = searchQuery.toLowerCase();
-    const matchSearch = !q ||
-      t.customerName.toLowerCase().includes(q) ||
-      t.voucherCode.toLowerCase().includes(q) ||
-      t.paymentPhone.toLowerCase().includes(q) ||
-      t.customerContact.toLowerCase().includes(q) ||
-      t.eventOrganizer.toLowerCase().includes(q);
-    const matchType      = filterType      === 'All' || t.ticketType      === filterType;
-    const matchEvent     = filterEvent     === 'All' || t.eventName       === filterEvent;
-    const matchOrganizer = filterOrganizer === 'All' || t.eventOrganizer  === filterOrganizer;
-    const matchStatus    = filterStatus    === 'All' || t.status          === filterStatus;
-    const matchPayment   = filterPayment   === 'All' || t.paymentMethod   === filterPayment;
-    const txDate = new Date(t.bookingDateTime);
-    const matchFrom = !filterDateFrom || txDate >= new Date(filterDateFrom);
-    const matchTo   = !filterDateTo   || txDate <= new Date(filterDateTo + 'T23:59:59');
-    return matchSearch && matchType && matchEvent && matchOrganizer && matchStatus && matchPayment && matchFrom && matchTo;
-  });
+  const filtered = transactions
+    .filter(t => {
+      const q = searchQuery.toLowerCase();
+      const matchSearch = !q ||
+        t.customerName.toLowerCase().includes(q) ||
+        t.voucherCode.toLowerCase().includes(q) ||
+        t.paymentPhone.toLowerCase().includes(q) ||
+        t.customerContact.toLowerCase().includes(q) ||
+        t.eventOrganizer.toLowerCase().includes(q);
+      const matchType      = filterType      === 'All' || t.ticketType      === filterType;
+      const matchEvent     = filterEvent     === 'All' || t.eventName       === filterEvent;
+      const matchOrganizer = filterOrganizer === 'All' || t.eventOrganizer  === filterOrganizer;
+      const matchStatus    = filterStatus    === 'All' || t.status          === filterStatus;
+      const matchPayment   = filterPayment   === 'All' || t.paymentMethod  === filterPayment;
+      const txDate = new Date(t.bookingDateTime);
+      const matchFrom = !filterDateFrom || txDate >= new Date(filterDateFrom);
+      const matchTo   = !filterDateTo   || txDate <= new Date(filterDateTo + 'T23:59:59');
+      return matchSearch && matchType && matchEvent && matchOrganizer && matchStatus && matchPayment && matchFrom && matchTo;
+    })
+    .sort((first, second) => {
+      const firstBookingTime = Date.parse(first.bookingDateTime) || 0;
+      const secondBookingTime = Date.parse(second.bookingDateTime) || 0;
+      return secondBookingTime - firstBookingTime;
+    });
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
   const visiblePage = Math.min(currentPage, totalPages);
@@ -615,6 +616,36 @@ export default function EventManagement() {
   const paginated = filtered.slice(startIndex, startIndex + itemsPerPage);
 
   const hasActiveFilters = !!(searchQuery || filterType !== 'All' || filterEvent !== 'All' || filterOrganizer !== 'All' || filterStatus !== 'All' || filterPayment !== 'All' || filterDateFrom || filterDateTo);
+
+  function exportTransactions() {
+    const rows = [
+      ['Customer Name', 'Contact', 'Voucher', 'Booking Date & Time', 'Event', 'Event Organizer', 'Ticket Type', 'Event Date', 'Quantity', 'Total', 'Invited Name', 'Invited Contact', 'Status'],
+      ...filtered.map((ticket) => [
+        ticket.customerName,
+        ticket.customerContact,
+        ticket.voucherCode,
+        ticket.bookingDateTime,
+        ticket.eventName,
+        ticket.eventOrganizer,
+        ticket.ticketType,
+        ticket.eventDateTime,
+        String(ticket.quantity),
+        String(ticket.totalPrice),
+        ticket.invitedToName,
+        ticket.invitedContact,
+        ticket.status,
+      ]),
+    ];
+    const csv = rows.map((row) => row.map((field) => `"${field.replaceAll('"', '""')}"`).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'event-transactions.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   const clearAllFilters = () => {
     setSearchQuery('');
@@ -739,8 +770,14 @@ export default function EventManagement() {
           <h1>Event <span>Management</span></h1>
           <p>Real-time overview of ticket sales and revenue.</p>
         </div>
-        <div className="logo-container">
-          <Image src="/logo.png" alt="Event Logo" width={170} height={60} className="logo-image h-auto w-auto" />
+        <div className="event-header-actions">
+          {/* <div className="logo-container">
+            <Image src="/logo.png" alt="Event Logo" width={170} height={60} className="logo-image h-auto w-auto" />
+          </div> */}
+          <button type="button" className="transactions-export-button" onClick={exportTransactions} disabled={error || filtered.length === 0}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4" /><path d="M5 15v4h14v-4" /></svg>
+            Export
+          </button>
         </div>
       </header>
 

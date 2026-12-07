@@ -4,14 +4,14 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-export default function LoginForm({ data }: { data: string }) {
+export default function LoginForm({ data }: { data?: string }) {
   const router = useRouter();
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const tenantUrl = `/?data=${encodeURIComponent(data)}`;
+  const tenantUrl = data ? `/?data=${encodeURIComponent(data)}` : "/";
 
   useEffect(() => {
     fetch("/api/auth/session", { cache: "no-store" })
@@ -54,27 +54,27 @@ export default function LoginForm({ data }: { data: string }) {
     <div className="login-page-shell">
       <aside className="login-brand-panel">
         <div className="login-brand-inner">
-          <div className="login-icon-wrap" aria-hidden="true">
-            <Image className="login-logo-image" src="/HB.png" alt="" width={84} height={84} />
+          <div  aria-hidden="true">
+            <Image  src="/hulu beje.png" alt="" width={200} height={184} />
           </div>
-
-          <h1>Hulubeje</h1>
           <p>ADMIN PORTAL</p>
 
           <ul className="login-feature-list">
-            <li>Waiter tip management</li>
-            <li>QR-based payments</li>
-            <li>Branch-level control</li>
+            <li>Event and ticket management</li>
+            <li>QR ticket scanning and redemption</li>
+            <li>Sales and transaction reporting</li>
           </ul>
         </div>
       </aside>
 
       <main className="login-form-panel">
         <div className="login-card">
-          <h2>Welcome back</h2>
-          <p>Sign in to your Hulubeje account</p>
+          {data ? (
+            <>
+              <h2>Welcome back</h2>
+              <p>Sign in to your Hulubeje account</p>
 
-          <form onSubmit={handleSubmit} className="login-form">
+              <form onSubmit={handleSubmit} className="login-form">
             <label className="login-field-label" htmlFor="phone-number">Phone number</label>
             <input
               id="phone-number"
@@ -112,7 +112,14 @@ export default function LoginForm({ data }: { data: string }) {
             <button type="submit" className="login-submit-button" disabled={isSubmitting}>
               {isSubmitting ? "Signing in..." : "Sign In"}
             </button>
-          </form>
+              </form>
+            </>
+          ) : (
+            <>
+              <h2>Company login link required</h2>
+              <p>Open the company-specific login link provided by your administrator to sign in.</p>
+            </>
+          )}
         </div>
       </main>
     </div>

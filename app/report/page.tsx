@@ -2,51 +2,92 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-
-type Transaction = Record<string, unknown>;
+import type { SalesReportDto } from "../../lib/event-api-types";
 
 type DailyRevenue = {
   date: Date;
   revenue: number;
+  tickets: number;
 };
 
 type EventPerformance = {
+  code: string;
   name: string;
   organizer: string;
   sold: number;
   redeemed: number;
   revenue: number;
+  sellThroughPercent: number;
 };
 
 type TicketTier = {
   name: string;
   tickets: number;
   revenue: number;
+  percentage: number;
+  avgPrice: number;
 };
 
 type PaymentChannel = {
   name: string;
   payments: number;
   revenue: number;
+  percentage: number;
 };
+
+type SalesReportView = {
+  revenue: number;
+  tickets: number;
+  bookings: number;
+  averageOrder: number;
+  dailyRevenue: DailyRevenue[];
+  events: EventPerformance[];
+  tiers: TicketTier[];
+  paymentChannels: PaymentChannel[];
+};
+
+type Transaction = Record<string, unknown>;
 
 const REPORT_RANGES = [7, 14, 30] as const;
 
-function valueFor(transaction: Transaction, ...keys: string[]) {
-  const actualKey = Object.keys(transaction).find((key) =>
-    keys.some((wanted) => wanted.toLowerCase() === key.toLowerCase())
-  );
-  return actualKey ? transaction[actualKey] : undefined;
+function recordOf(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
 }
 
-function textFor(transaction: Transaction, ...keys: string[]) {
-  const value = valueFor(transaction, ...keys);
-  return value === null || value === undefined ? "" : String(value).trim();
+function fieldOf(value: unknown, name: string) {
+  const record = recordOf(value);
+  const actualKey = record && Object.keys(record).find((key) => key.toLowerCase() === name.toLowerCase());
+  return actualKey && record ? record[actualKey] : undefined;
 }
 
-function numberFor(transaction: Transaction, ...keys: string[]) {
-  const value = Number(valueFor(transaction, ...keys));
-  return Number.isFinite(value) ? value : 0;
+function textField(value: unknown, name: string) {
+  const field = fieldOf(value, name);
+  return field === null || field === undefined ? "" : String(field).trim();
+}
+
+function numberField(value: unknown, name: string) {
+  const field = Number(fieldOf(value, name));
+  return Number.isFinite(field) ? field : 0;
+}
+
+function listField(value: unknown, name: string) {
+  const field = fieldOf(value, name);
+  return Array.isArray(field) ? field : [];
+}
+
+function bookingDateFor(transaction: Transaction) {
+  const value = ["BookingDateTime", "IssuedDate", "CreatedDate"]
+    .map((name) => textField(transaction, name))
+    .find(Boolean);
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? date : null;
+}
+
+function isCancellation(transaction: Transaction) {
+  return ["State", "LastStateDesc", "StatusName", "Status"]
+    .some((name) => textField(transaction, name).toLowerCase().includes("cancel"));
 }
 
 function formatCurrency(value: number) {
@@ -62,32 +103,6 @@ function formatAxisValue(value: number) {
     return `${(value / 1000).toLocaleString("en-US", { maximumFractionDigits: 1 })}k`;
   }
   return value.toLocaleString("en-US", { maximumFractionDigits: 1 });
-}
-
-function reportDate(transaction: Transaction) {
-  const value = textFor(transaction, "bookingDateTime", "issuedDate", "createdDate");
-  const date = value ? new Date(value) : null;
-  return date && !Number.isNaN(date.getTime()) ? date : null;
-}
-
-function buildDailyRevenue(transactions: Transaction[], rangeDays: number, today: Date): DailyRevenue[] {
-  const days = Array.from({ length: rangeDays }, (_, index) => {
-    const date = new Date(today);
-    date.setDate(today.getDate() - rangeDays + 1 + index);
-    return { date, revenue: 0 };
-  });
-  const revenueByDate = new Map(days.map((day) => [dateKey(day.date), 0]));
-
-  transactions.forEach((transaction) => {
-    const date = reportDate(transaction);
-    if (!date) return;
-    const key = dateKey(date);
-    if (revenueByDate.has(key)) {
-      revenueByDate.set(key, (revenueByDate.get(key) ?? 0) + numberFor(transaction, "totalPrice", "totalAmount"));
-    }
-  });
-
-  return days.map((day) => ({ ...day, revenue: revenueByDate.get(dateKey(day.date)) ?? 0 }));
 }
 
 function RevenueBars({ data }: { data: DailyRevenue[] }) {
@@ -125,7 +140,7 @@ function RevenueBars({ data }: { data: DailyRevenue[] }) {
           return (
             <g key={dateKey(day.date)}>
               <rect x={x} y={y} width={barWidth} height={barHeight} rx="2" className="sales-chart-bar">
-                <title>{`${day.date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}: ${formatCurrency(day.revenue)}`}</title>
+                <title>{`${day.date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}: ${formatCurrency(day.revenue)} · ${day.tickets} tickets`}</title>
               </rect>
               {labelIndexes.includes(index) && (
                 <text x={x + barWidth / 2} y={height - 8} textAnchor="middle" className="sales-chart-label">
@@ -140,69 +155,53 @@ function RevenueBars({ data }: { data: DailyRevenue[] }) {
   );
 }
 
-function buildEventPerformance(transactions: Transaction[]): EventPerformance[] {
-  const events = new Map<string, EventPerformance>();
-  transactions.forEach((transaction) => {
-    const name = textFor(transaction, "eventName", "event_name", "event") || "Event details unavailable";
-    const organizer = textFor(transaction, "eventOrganizerName", "eventOrganizer", "organizer_name");
-    const key = `${name.toLowerCase()}-${organizer.toLowerCase()}`;
-    const event = events.get(key) ?? { name, organizer, sold: 0, redeemed: 0, revenue: 0 };
-    const quantity = numberFor(transaction, "quantity", "qty") || 1;
-    const status = textFor(transaction, "status", "state", "lastStateDesc").toLowerCase();
-    event.sold += quantity;
-    if (status.includes("redeem")) event.redeemed += quantity;
-    event.revenue += numberFor(transaction, "totalPrice", "totalAmount");
-    events.set(key, event);
+function normalizeSalesReport(dto: SalesReportDto | null): SalesReportView {
+  const summary = fieldOf(dto, "Summary");
+  const dailyRevenue = listField(dto, "DailyRevenue").flatMap((entry) => {
+    const date = new Date(textField(entry, "Date"));
+    return Number.isNaN(date.getTime()) ? [] : [{
+      date,
+      revenue: numberField(entry, "Revenue"),
+      tickets: numberField(entry, "Tickets"),
+    }];
   });
 
-  return [...events.values()].sort((first, second) => second.revenue - first.revenue);
-}
-
-function buildTicketTiers(transactions: Transaction[]): TicketTier[] {
-  const tiers = new Map<string, TicketTier>();
-  transactions.forEach((transaction) => {
-    const name = textFor(transaction, "ticketType", "ticket_type") || "Other";
-    const tier = tiers.get(name) ?? { name, tickets: 0, revenue: 0 };
-    tier.tickets += numberFor(transaction, "quantity", "qty") || 1;
-    tier.revenue += numberFor(transaction, "totalPrice", "totalAmount");
-    tiers.set(name, tier);
-  });
-
-  const order = ["Regular", "VIP", "VVIP"];
-  return [...tiers.values()].sort((first, second) => {
-    const firstOrder = order.indexOf(first.name);
-    const secondOrder = order.indexOf(second.name);
-    if (firstOrder < 0 && secondOrder < 0) return second.tickets - first.tickets;
-    return (firstOrder < 0 ? order.length : firstOrder) - (secondOrder < 0 ? order.length : secondOrder);
-  });
-}
-
-function buildPaymentChannels(transactions: Transaction[]): PaymentChannel[] {
-  const channels = new Map<string, PaymentChannel>();
-  transactions.forEach((transaction) => {
-    const name = textFor(transaction, "paymentMethod", "payment_method", "paymentChannel", "payment_channel") || "Unknown";
-    const channel = channels.get(name) ?? { name, payments: 0, revenue: 0 };
-    channel.payments += 1;
-    channel.revenue += numberFor(transaction, "totalPrice", "totalAmount");
-    channels.set(name, channel);
-  });
-
-  return [...channels.values()].sort((first, second) => second.revenue - first.revenue);
-}
-
-function isCancellation(transaction: Transaction) {
-  return [
-    textFor(transaction, "state"),
-    textFor(transaction, "lastStateDesc"),
-    textFor(transaction, "statusName"),
-    textFor(transaction, "Status"),
-  ].some((status) => status.toLowerCase().includes("cancel"));
+  return {
+    revenue: numberField(summary, "Revenue"),
+    tickets: numberField(summary, "Tickets"),
+    bookings: numberField(summary, "Bookings"),
+    averageOrder: numberField(summary, "AvgOrder"),
+    dailyRevenue,
+    events: listField(dto, "Events").map((event) => ({
+      code: textField(event, "EventCode"),
+      name: textField(event, "EventName") || "Event details unavailable",
+      organizer: textField(event, "OrganizerName"),
+      sold: numberField(event, "Sold"),
+      redeemed: numberField(event, "Redeemed"),
+      revenue: numberField(event, "Revenue"),
+      sellThroughPercent: numberField(event, "SellThroughPercent"),
+    })),
+    tiers: listField(dto, "Tiers").map((tier) => ({
+      name: textField(tier, "Name") || "Other",
+      tickets: numberField(tier, "Tickets"),
+      revenue: numberField(tier, "Revenue"),
+      percentage: numberField(tier, "Percentage"),
+      avgPrice: numberField(tier, "AvgPrice"),
+    })),
+    paymentChannels: listField(dto, "PaymentChannels").map((channel) => ({
+      name: textField(channel, "Name") || "Unknown",
+      payments: numberField(channel, "Payments"),
+      revenue: numberField(channel, "Revenue"),
+      percentage: numberField(channel, "Percentage"),
+    })),
+  };
 }
 
 export default function ReportsPage() {
   const router = useRouter();
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [report, setReport] = useState<SalesReportView | null>(null);
   const [companyName, setCompanyName] = useState("");
+  const [cancellationTransactions, setCancellationTransactions] = useState<Transaction[] | null>(null);
   const [rangeDays, setRangeDays] = useState<(typeof REPORT_RANGES)[number]>(30);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -210,11 +209,40 @@ export default function ReportsPage() {
   useEffect(() => {
     let active = true;
 
+    async function loadCancellationTransactions() {
+      try {
+        const response = await fetch("/api/event/get_saved_event_txns", { cache: "no-store" });
+        if (response.status === 401) {
+          router.replace("/login");
+          return;
+        }
+
+        const payload: { success?: unknown; data?: unknown } | null = await response.json().catch(() => null);
+        const transactions = response.ok && payload?.success === true && Array.isArray(payload.data)
+          ? payload.data.filter((transaction): transaction is Transaction => !!transaction && typeof transaction === "object" && !Array.isArray(transaction))
+          : null;
+        if (active) setCancellationTransactions(transactions);
+      } catch {
+        if (active) setCancellationTransactions(null);
+      }
+    }
+
+    void loadCancellationTransactions();
+    return () => {
+      active = false;
+    };
+  }, [router]);
+
+  useEffect(() => {
+    let active = true;
+
     async function loadReportData() {
+      setLoading(true);
+      setError("");
       try {
         const [sessionResponse, transactionResponse] = await Promise.all([
           fetch("/api/auth/session", { cache: "no-store" }),
-          fetch(`/api/event/get_saved_event_txns?t=${Date.now()}`, { cache: "no-store" }),
+          fetch(`/api/event/get_sales_report?days=${rangeDays}`, { cache: "no-store" }),
         ]);
 
         if (!sessionResponse.ok) {
@@ -222,15 +250,16 @@ export default function ReportsPage() {
           return;
         }
 
-        const session = await sessionResponse.json();
-        const payload = await transactionResponse.json().catch(() => null);
-        if (!transactionResponse.ok || payload?.success !== true || !Array.isArray(payload.data)) {
-          throw new Error(payload?.error || "Unable to load sales report data.");
+        const session: { companyName?: unknown } = await sessionResponse.json();
+        const payload: { success?: unknown; data?: unknown; error?: unknown } | null = await transactionResponse.json().catch(() => null);
+        if (!transactionResponse.ok || payload?.success !== true) {
+          throw new Error(typeof payload?.error === "string" ? payload.error : "Unable to load sales report data.");
         }
 
         if (active) {
           setCompanyName(String(session.companyName ?? "").trim());
-          setTransactions(payload.data as Transaction[]);
+          const dto = payload.data && typeof payload.data === "object" ? payload.data as SalesReportDto : null;
+          setReport(normalizeSalesReport(dto));
         }
       } catch (loadError) {
         if (active) setError(loadError instanceof Error ? loadError.message : "Unable to load sales report data.");
@@ -243,50 +272,25 @@ export default function ReportsPage() {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [rangeDays, router]);
 
+  const totalRevenue = report?.revenue ?? 0;
+  const totalTickets = report?.tickets ?? 0;
+  const totalBookings = report?.bookings ?? 0;
+  const averageOrder = report?.averageOrder ?? 0;
+  const dailyRevenue = report?.dailyRevenue ?? [];
+  const events = report?.events ?? [];
+  const tiers = report?.tiers ?? [];
+  const paymentChannels = report?.paymentChannels ?? [];
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const rangeStart = new Date(today);
   rangeStart.setDate(today.getDate() - rangeDays + 1);
-  const filteredTransactions = transactions.filter((transaction) => {
-    const date = reportDate(transaction);
-    return !!date && date >= rangeStart && date < new Date(today.getTime() + 24 * 60 * 60 * 1000);
-  });
-  const dailyRevenue = buildDailyRevenue(filteredTransactions, rangeDays, today);
-  const totalRevenue = filteredTransactions.reduce((sum, transaction) => sum + numberFor(transaction, "totalPrice", "totalAmount"), 0);
-  const totalTickets = filteredTransactions.reduce((sum, transaction) => sum + (numberFor(transaction, "quantity", "qty") || 1), 0);
-  const totalBookings = filteredTransactions.length;
-  const averageOrder = totalBookings ? totalRevenue / totalBookings : 0;
-  const cancellations = filteredTransactions.filter(isCancellation).length;
-  const events = buildEventPerformance(filteredTransactions);
-  const tiers = buildTicketTiers(filteredTransactions);
-  const tierTotal = tiers.reduce((sum, tier) => sum + tier.tickets, 0);
-  const paymentChannels = buildPaymentChannels(filteredTransactions);
-  const paymentTotal = paymentChannels.reduce((sum, channel) => sum + channel.revenue, 0);
-
-  function exportReport() {
-    const rows = [
-      ["Date", "Event", "Ticket type", "Tickets", "Revenue", "Status"],
-      ...filteredTransactions.map((transaction) => [
-        textFor(transaction, "bookingDateTime", "issuedDate", "createdDate"),
-        textFor(transaction, "eventName", "event_name", "event"),
-        textFor(transaction, "ticketType", "ticket_type"),
-        String(numberFor(transaction, "quantity", "qty") || 1),
-        String(numberFor(transaction, "totalPrice", "totalAmount")),
-        textFor(transaction, "status", "state", "lastStateDesc"),
-      ]),
-    ];
-    const csv = rows.map((row) => row.map((field) => `"${field.replaceAll('"', '""')}"`).join(",")).join("\r\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `sales-report-${rangeDays}-days.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
+  const rangeEnd = new Date(today.getTime() + 24 * 60 * 60 * 1000);
+  const cancellations = cancellationTransactions?.filter((transaction) => {
+    const date = bookingDateFor(transaction);
+    return !!date && date >= rangeStart && date < rangeEnd && isCancellation(transaction);
+  }).length ?? null;
 
   return (
     <div className="sales-reports-page">
@@ -303,10 +307,6 @@ export default function ReportsPage() {
               </button>
             ))}
           </div>
-          <button type="button" className="sales-export-button" onClick={exportReport} disabled={loading || !!error}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4" /><path d="M5 15v4h14v-4" /></svg>
-            Export
-          </button>
         </div>
       </header>
 
@@ -326,10 +326,10 @@ export default function ReportsPage() {
                 <div><span>Tickets</span><strong>{totalTickets.toLocaleString()}</strong></div>
                 <div><span>Bookings</span><strong>{totalBookings.toLocaleString()}</strong></div>
                 <div><span>Avg. order</span><strong>{formatCurrency(averageOrder)}</strong></div>
-                <div><span>Cancellations</span><strong>{cancellations.toLocaleString()}</strong></div>
+                <div><span>Cancellations</span><strong>{cancellations === null ? "—" : cancellations.toLocaleString()}</strong></div>
               </div>
             </div>
-            {filteredTransactions.length === 0 ? (
+            {dailyRevenue.length === 0 ? (
               <p className="sales-report-empty">No transactions in this date range.</p>
             ) : (
               <RevenueBars data={dailyRevenue} />
@@ -348,7 +348,7 @@ export default function ReportsPage() {
                     {events.length === 0 ? (
                       <tr><td className="sales-report-no-rows" colSpan={4}>No event performance data for this period.</td></tr>
                     ) : events.map((event) => (
-                      <tr key={`${event.name}-${event.organizer}`}>
+                      <tr key={`${event.code}-${event.name}`}>
                         <td className="sales-report-event-cell"><strong>{event.name}</strong><span>{event.organizer || "Organizer unavailable"}</span></td>
                         <td>{event.sold.toLocaleString()}</td>
                         <td>{event.redeemed.toLocaleString()} / {event.sold.toLocaleString()}</td>
@@ -366,16 +366,13 @@ export default function ReportsPage() {
                 <div className="sales-tier-list">
                   {tiers.length === 0 ? (
                     <p className="sales-report-empty">No ticket tiers in this period.</p>
-                  ) : tiers.map((tier) => {
-                    const percentage = tierTotal ? (tier.tickets / tierTotal) * 100 : 0;
-                    return (
+                  ) : tiers.map((tier) => (
                       <div className="sales-tier" key={tier.name}>
-                        <div className="sales-tier-heading"><strong>{tier.name}</strong><b>{percentage.toFixed(1)}%</b></div>
-                        <div className="sales-tier-track" aria-hidden="true"><span style={{ width: `${percentage}%` }} /></div>
-                        <p>{tier.tickets.toLocaleString()} tickets · {formatCurrency(tier.revenue)}</p>
+                        <div className="sales-tier-heading"><strong>{tier.name}</strong><b>{tier.percentage.toFixed(1)}%</b></div>
+                        <div className="sales-tier-track" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.max(0, tier.percentage))}%` }} /></div>
+                        <p>{tier.tickets.toLocaleString()} tickets · {formatCurrency(tier.revenue)} · {formatCurrency(tier.avgPrice)} avg.</p>
                       </div>
-                    );
-                  })}
+                    ))}
                 </div>
               </section>
 
@@ -384,18 +381,15 @@ export default function ReportsPage() {
                 <div className="sales-payment-list">
                   {paymentChannels.length === 0 ? (
                     <p className="sales-report-empty">No payment channels in this period.</p>
-                  ) : paymentChannels.map((channel) => {
-                    const percentage = paymentTotal ? (channel.revenue / paymentTotal) * 100 : 0;
-                    return (
+                  ) : paymentChannels.map((channel) => (
                       <div className="sales-payment" key={channel.name}>
                         <div className="sales-payment-heading">
                           <strong>{channel.name}</strong>
-                          <b>{formatCurrency(channel.revenue)} · {channel.payments.toLocaleString()} payments · {percentage.toFixed(1)}%</b>
+                          <b>{formatCurrency(channel.revenue)} · {channel.payments.toLocaleString()} payments · {channel.percentage.toFixed(1)}%</b>
                         </div>
-                        <div className="sales-payment-track" aria-hidden="true"><span style={{ width: `${percentage}%` }} /></div>
+                        <div className="sales-payment-track" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.max(0, channel.percentage))}%` }} /></div>
                       </div>
-                    );
-                  })}
+                    ))}
                 </div>
               </section>
             </div>

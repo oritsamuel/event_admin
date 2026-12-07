@@ -59,8 +59,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, error: 'Invalid login request.' }, { status: 400 });
   }
 
+  const hasTenantLink = credentials.data !== undefined && credentials.data !== null && credentials.data !== '';
   const linkAssignment = decodeTenantAssignment(credentials.data);
-  if (!linkAssignment) {
+  if (hasTenantLink && !linkAssignment) {
     return NextResponse.json(
       { success: false, error: 'The company link is invalid. Open the link provided by your administrator.' },
       { status: 400 }
@@ -120,14 +121,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const assignedCompany = await resolveAuthAssignment(payload);
-    const assignedCompanyIds = [assignedCompany.companyId, assignedCompany.merchantId]
-      .filter((companyId): companyId is string => typeof companyId === 'string' && companyId.trim().length > 0)
-      .map((companyId) => companyId.trim());
-
-    if (!assignedCompanyIds.includes(linkAssignment.companyId)) {
+    const assignedCompany = linkAssignment ? null : await resolveAuthAssignment(payload);
+    const companyId = linkAssignment?.companyId ?? assignedCompany?.companyId ?? assignedCompany?.merchantId;
+    const branchId = linkAssignment?.branchId ?? assignedCompany?.branchId ?? assignedCompany?.branchCode;
+    const branchCode = linkAssignment?.branchId ?? assignedCompany?.branchCode ?? assignedCompany?.branchId;
+    if (!companyId || !branchId) {
       return NextResponse.json(
-        { success: false, error: 'This account is not assigned to the company in this link.' },
+        { success: false, error: 'This account is not assigned to a company and branch.' },
         { status: 403 }
       );
     }
@@ -140,9 +140,11 @@ export async function POST(request: Request) {
       userId: extractUserId(payload),
       token: extractToken(payload),
       permissions: extractPermissions(payload),
-      companyId: linkAssignment.companyId,
-      branchId: linkAssignment.branchId,
-      branchCode: linkAssignment.branchId,
+      companyId,
+      companyName: assignedCompany?.companyName,
+      merchantId: assignedCompany?.merchantId,
+      branchId,
+      branchCode,
     };
 
     const response = NextResponse.json({
