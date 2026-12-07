@@ -126,8 +126,24 @@ export async function POST(request: NextRequest) {
         { status: response.status || 502 }
       );
     } catch (upstreamError) {
+      const cause = upstreamError instanceof Error ? upstreamError.cause : undefined;
+      const causeCode = cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string'
+        ? cause.code
+        : undefined;
+      console.error('Redemption service request failed before an HTTP response:', {
+        name: upstreamError instanceof Error ? upstreamError.name : 'UnknownError',
+        message: upstreamError instanceof Error ? upstreamError.message : 'Unknown redemption request error.',
+        causeCode,
+      });
       return NextResponse.json(
-        { success: false, error: upstreamError instanceof Error ? upstreamError.message : 'Redemption service unavailable.' },
+        {
+          success: false,
+          error: causeCode
+            ? `Unable to reach redemption service (${causeCode}).`
+            : upstreamError instanceof Error
+              ? upstreamError.message
+              : 'Redemption service unavailable.',
+        },
         { status: 502 }
       );
     }
