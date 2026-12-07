@@ -138,6 +138,7 @@ export async function POST(request: Request) {
     const context = {
       user: publicProfile(data),
       userId: extractUserId(payload),
+      userCode: credentials.phoneNumber.trim(),
       token: extractToken(payload),
       permissions: extractPermissions(payload),
       companyId,

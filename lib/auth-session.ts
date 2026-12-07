@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'crypto';
 export type AuthContext = {
   user: Record<string, unknown>;
   userId?: string;
+  userCode?: string;
   token?: string;
   companyId?: string;
   companyName?: string;

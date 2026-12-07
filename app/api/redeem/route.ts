@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { COOKIE_NAME, decodeSession, verifyScanProof } from '../../../lib/auth-session';
 import { resolveBranchCode } from '../../../lib/resolve-auth-assignment';
 
-const API_URL = 'http://196.191.244.136:8090';
+const API_URL = 'https://196.191.244.130:62626';
 const API_KEY = process.env.HULUBEJE_API_KEY;
 
 export async function POST(request: NextRequest) {
@@ -20,10 +20,10 @@ export async function POST(request: NextRequest) {
 
   const companyId = session.companyId;
   const branchId = session.branchId;
-  const userId = session.userId?.trim();
-  if (!userId) {
+  const userCode = session.userCode?.trim();
+  if (!userCode) {
     return NextResponse.json(
-      { success: false, error: 'The login session has no user ID. Please sign in again.' },
+      { success: false, error: 'The login session has no user code. Please sign in again.' },
       { status: 401 }
     );
   }
@@ -76,12 +76,11 @@ export async function POST(request: NextRequest) {
     }
 
     try {
-      const upstreamUrl = `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchCode)}&voucherId=${encodeURIComponent(redeemIdentifier)}&userId=${encodeURIComponent(userId)}`;
+      const upstreamUrl = `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchCode)}&voucherId=${encodeURIComponent(redeemIdentifier)}&code=${encodeURIComponent(userCode)}`;
       console.info('Redeeming ticket upstream:', {
         companyId,
         branchCode,
         voucherId: redeemIdentifier,
-        userId,
       });
       const response = await fetch(
         upstreamUrl,
