@@ -140,7 +140,7 @@ export async function GET(request: NextRequest) {
       totalPrice: Number(getValue(item, 'totalAmount', 'totalPrice', 'grandTotal', 'total', 'price') ?? 0) || 0,
       quantity: Number(getValue(item, 'quantity', 'qty') ?? 1) || 1,
       status: getTicketStatus(item),
-      ticketType: String(getValue(item, 'ticketType', 'ticket_type') ?? 'Regular'),
+      ticketType: String(getValue(item, 'ticketType', 'ticket_type') ?? ''),
       invitedToName: getValue(item, 'invitedToName', 'invited_name') ?? '',
       invitedContact: getValue(item, 'invitedContact', 'invited_contact') ?? '',
       id: String(getValue(item, 'voucherId', 'id', 'txn_id', 'voucherCode') ?? 'unknown'),

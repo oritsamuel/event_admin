@@ -24,7 +24,7 @@ type TicketTransaction = {
   invitedToName: string;
   invitedContact: string;
   status: 'Booked' | 'Redeemed';
-  ticketType: 'Regular' | 'VIP' | 'VVIP';
+  ticketType: string;
 };
 
 type Summary = {
@@ -54,16 +54,27 @@ function buildSummaryFromTransactions(transactions: TicketTransaction[]): Summar
   };
 }
 
+function ticketTypeFrom(transaction: Record<string, unknown>) {
+  const key = Object.keys(transaction).find((candidate) => {
+    const normalized = candidate.toLowerCase();
+    return normalized === 'tickettype' || normalized === 'ticket_type';
+  });
+  const value = key ? transaction[key] : undefined;
+  if (typeof value !== 'string' && typeof value !== 'number') return 'Unknown';
+
+  const ticketType = String(value).trim();
+  const knownTypes: Record<string, string> = {
+    regular: 'Regular',
+    vip: 'VIP',
+    vvip: 'VVIP',
+  };
+  return (knownTypes[ticketType.toLowerCase()] ?? ticketType) || 'Unknown';
+}
+
 function mapApiTransactionToTicket(transaction: Record<string, unknown>): TicketTransaction {
   const status = String(
     transaction.lastStateDesc ?? transaction.state ?? transaction.status ?? 'Booked'
   ).toLowerCase();
-
-  const ticketType = String(transaction.ticketType ?? transaction.ticket_type ?? 'Regular');
-  const normalizedTicketType =
-    ticketType === 'VIP' || ticketType === 'VVIP' || ticketType === 'Regular'
-      ? ticketType
-      : 'Regular';
 
   return {
     id: String(transaction.voucherId ?? transaction.id ?? transaction.txn_id ?? transaction.voucherCode ?? 'unknown'),
@@ -84,7 +95,7 @@ function mapApiTransactionToTicket(transaction: Record<string, unknown>): Ticket
     invitedToName: String(transaction.invitedToName ?? transaction.invited_name ?? ''),
     invitedContact: String(transaction.invitedContact ?? transaction.invited_contact ?? ''),
     status: status.includes('redeem') ? 'Redeemed' : 'Booked',
-    ticketType: normalizedTicketType as TicketTransaction['ticketType'],
+    ticketType: ticketTypeFrom(transaction),
   };
 }
 
@@ -242,7 +253,14 @@ export default function EventManagement() {
   };
 
   const getTicketBadge = (type: string) => {
-    const cls = type === 'Regular' ? 'badge-regular' : type === 'VIP' ? 'badge-vip' : 'badge-vvip';
+    const normalizedType = type.toLowerCase();
+    const cls = normalizedType === 'regular'
+      ? 'badge-regular'
+      : normalizedType === 'vip'
+        ? 'badge-vip'
+        : normalizedType === 'vvip'
+          ? 'badge-vvip'
+          : 'badge-other';
     return <span className={`badge ${cls}`}>{type}</span>;
   };
 

@@ -131,6 +131,7 @@ body {
 .event-dashboard .badge-regular { background: #e2e8f0; color: #475569; }
 .event-dashboard .badge-vip { background: #fef3c7; color: #a16207; }
 .event-dashboard .badge-vvip { background: #ede9fe; color: #6d28d9; }
+.event-dashboard .badge-other { background: #f1f5f9; color: #475569; }
 .event-dashboard .badge-booked { background: #dbeafe; color: #1d4ed8; }
 .event-dashboard .badge-redeemed { background: #d1fae5; color: #047857; }
 .event-dashboard .action-cell { display: flex; gap: 0.35rem; }
