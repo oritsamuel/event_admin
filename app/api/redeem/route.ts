@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { COOKIE_NAME, decodeSession, verifyScanProof } from '../../../lib/auth-session';
 import { resolveBranchCode } from '../../../lib/resolve-auth-assignment';
 
-const API_URL = 'https://196.191.244.130:62626';
+const API_URL = 'http://196.191.244.130:62626';
 const API_KEY = process.env.HULUBEJE_API_KEY;
 
 export async function POST(request: NextRequest) {
