@@ -20,7 +20,14 @@ export async function POST(request: NextRequest) {
 
   const companyId = session.companyId;
   const branchId = session.branchId;
-  const userId = '3';
+  const userId = session.userId?.trim();
+  if (!userId) {
+    return NextResponse.json(
+      { success: false, error: 'The login session has no user ID. Please sign in again.' },
+      { status: 401 }
+    );
+  }
+
   if (!companyId || !branchId) {
     return NextResponse.json({ success: false, error: 'Company and branch code assignments are required.' }, { status: 403 });
   }
