@@ -23,9 +23,37 @@ function getPayloadArray(payload: unknown): Merchant[] {
   if (Array.isArray(payload)) return payload as Merchant[];
   if (payload && typeof payload === 'object') {
     const record = payload as Record<string, unknown>;
-    if (Array.isArray(record.data)) return record.data as Merchant[];
+    const dataKey = Object.keys(record).find((key) => key.toLowerCase() === 'data');
+    if (dataKey && Array.isArray(record[dataKey])) return record[dataKey] as Merchant[];
   }
   return [];
+}
+
+export async function resolveBranchCode(companyId: string, branchId: string) {
+  const apiKey = process.env.HULUBEJE_API_KEY;
+  if (!apiKey) return undefined;
+
+  try {
+    const response = await fetch(
+      `https://v7-hulubeje.cnetcommerce.com/api/auth/merchants/${encodeURIComponent(companyId)}/branches`,
+      {
+        headers: { 'x-api-key': apiKey, Accept: 'application/json' },
+        cache: 'no-store',
+      }
+    );
+    if (!response.ok) return undefined;
+
+    const branches = getPayloadArray(await response.json());
+    const branch = branches.find((item) => {
+      const internalId = scalar(item, ['id', 'branchId', 'branchInternalId']);
+      const code = scalar(item, ['code', 'branchCode', 'branchNumber']);
+      return internalId === branchId || code === branchId;
+    });
+
+    return branch ? scalar(branch, ['code', 'branchCode', 'branchNumber']) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function resolveAuthAssignment(loginPayload: unknown): Promise<ResolvedAssignment> {

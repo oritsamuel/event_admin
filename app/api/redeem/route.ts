@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { COOKIE_NAME, decodeSession, verifyScanProof } from '../../../lib/auth-session';
+import { resolveBranchCode } from '../../../lib/resolve-auth-assignment';
 
 const API_URL = 'http://196.191.244.136:8090';
 const API_KEY = process.env.HULUBEJE_API_KEY;
@@ -18,9 +19,9 @@ export async function POST(request: NextRequest) {
   }
 
   const companyId = session.companyId;
-  const branchCode = session.branchCode;
+  const branchId = session.branchId;
   const userId = '3';
-  if (!companyId || !branchCode) {
+  if (!companyId || !branchId) {
     return NextResponse.json({ success: false, error: 'Company and branch code assignments are required.' }, { status: 403 });
   }
 
@@ -45,12 +46,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const branchCode = await resolveBranchCode(companyId, branchId);
+    if (!branchCode) {
+      return NextResponse.json(
+        { success: false, error: 'Unable to resolve the assigned branch code from Hulubeje.' },
+        { status: 502 }
+      );
+    }
+
     if (
       typeof scanProof !== 'string'
       || !verifyScanProof(scanProof, {
         voucherId: redeemIdentifier,
         companyId,
-        branchId: branchCode,
+        branchId: session.branchCode || branchId,
       })
     ) {
       return NextResponse.json(

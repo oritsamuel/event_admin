@@ -21,6 +21,7 @@ type Customer = {
   phone: string;
   bookings: number;
   tickets: number;
+  redeemedTickets: number | null;
   totalSpent: number;
   lastBooking: string;
 };
@@ -68,12 +69,14 @@ function initials(name: string) {
 }
 
 function normalizeCustomer(dto: CustomerDto): Customer {
+  const redeemedTickets = valueFor(dto, "RedeemedTickets");
   return {
     id: textFor(dto, "CustomerId"),
     name: textFor(dto, "Name") || "Unknown customer",
     phone: textFor(dto, "Phone"),
     bookings: numberFor(dto, "Bookings"),
     tickets: numberFor(dto, "Tickets"),
+    redeemedTickets: redeemedTickets === null || redeemedTickets === undefined ? null : numberFor(dto, "RedeemedTickets"),
     totalSpent: numberFor(dto, "TotalSpent"),
     lastBooking: textFor(dto, "LastBooking"),
   };
@@ -283,8 +286,8 @@ export default function CustomersPage() {
                 <thead>
                   <tr>
                     {sortHeading("name", "Customer")}
-                    {sortHeading("bookings", "Bookings")}
-                    {sortHeading("tickets", "Tickets")}
+                    <th>Redeemed</th>
+                    {sortHeading("tickets", "Total tickets")}
                     {sortHeading("totalSpent", "Total spent")}
                     {sortHeading("lastBooking", "Last booking")}
                   </tr>
@@ -314,7 +317,7 @@ export default function CustomersPage() {
                         <strong>{customer.name}</strong>
                         <span>{customer.phone || "Phone unavailable"}</span>
                       </td>
-                      <td>{customer.bookings.toLocaleString()}</td>
+                      <td>{customer.redeemedTickets === null ? "—" : customer.redeemedTickets.toLocaleString()}</td>
                       <td>{customer.tickets.toLocaleString()}</td>
                       <td className="customers-spend">{formatCurrency(customer.totalSpent)}</td>
                       <td>{customer.lastBooking ? formatDate(customer.lastBooking) : "—"}</td>
