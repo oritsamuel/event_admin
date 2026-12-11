@@ -20,10 +20,10 @@ export async function POST(request: NextRequest) {
 
   const companyId = session.companyId;
   const branchId = session.branchId;
-  const userCode = session.userCode?.trim();
-  if (!userCode) {
+  const phoneNumber = session.userCode?.trim();
+  if (!phoneNumber) {
     return NextResponse.json(
-      { success: false, error: 'The login session has no user code. Please sign in again.' },
+      { success: false, error: 'The login session has no phone number. Please sign in again.' },
       { status: 401 }
     );
   }
@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
     }
 
     try {
-      const upstreamUrl = `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchCode)}&voucherId=${encodeURIComponent(redeemIdentifier)}&code=${encodeURIComponent(userCode)}`;
+      const upstreamUrl = `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchCode)}&voucherId=${encodeURIComponent(redeemIdentifier)}&phoneNumber=${encodeURIComponent(phoneNumber)}`;
       console.info('Redeeming ticket upstream:', {
         companyId,
         branchCode,
