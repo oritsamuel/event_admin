@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { COOKIE_NAME, decodeSession } from '../../../../lib/auth-session';
 
-const API_URL = 'http://196.191.244.136:8090/api/event/get_saved_event_txns';
+const API_URL = `${process.env.HULUBEJE_LEGACY_API_BASE_URL ?? ''}/api/event/get_saved_event_txns`;
 const API_KEY = process.env.HULUBEJE_API_KEY;
 
 function getValue(item: Record<string, unknown>, ...keys: string[]) {

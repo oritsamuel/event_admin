@@ -153,8 +153,6 @@ export default function EventManagement() {
   const [filterDateFrom, setFilterDateFrom] = useState<string>('');
   const [filterDateTo, setFilterDateTo] = useState<string>('');
   const [selectedTicket, setSelectedTicket] = useState<TicketTransaction | null>(null);
-  const [scanProof, setScanProof] = useState<string | null>(null);
-  const [scannedVoucherId, setScannedVoucherId] = useState<string | null>(null);
   const [showRedeemSuccess, setShowRedeemSuccess] = useState(false);
   const [showAlreadyRedeemed, setShowAlreadyRedeemed] = useState(false);
   const [isScanOpen, setIsScanOpen] = useState(false);
@@ -314,15 +312,8 @@ export default function EventManagement() {
     return transactions.filter((ticket) => ticketMatchesValue(ticket, normalized));
   };
 
-  const openTicketDetails = (ticket: TicketTransaction, proof?: string) => {
+  const openTicketDetails = (ticket: TicketTransaction) => {
     setSelectedTicket(ticket);
-    if (proof) {
-      setScanProof(proof);
-      setScannedVoucherId(ticket.voucherId || ticket.id);
-    } else {
-      setScanProof(null);
-      setScannedVoucherId(null);
-    }
   };
 
   const stopCamera = () => {
@@ -355,8 +346,6 @@ export default function EventManagement() {
     setScanError('');
     setManualLookupTickets([]);
     setIsLookupLoading(false);
-    setScanProof(null);
-    setScannedVoucherId(null);
     stopCamera();
   };
 
@@ -431,7 +420,6 @@ export default function EventManagement() {
       const result = await response.json().catch(() => null) as {
         success?: boolean;
         data?: Record<string, unknown>;
-        scanProof?: string;
         error?: string;
       } | null;
 
@@ -449,7 +437,7 @@ export default function EventManagement() {
         setSelectedTicket(null);
         setShowAlreadyRedeemed(true);
       } else {
-        openTicketDetails(ticket, result.scanProof);
+        openTicketDetails(ticket);
       }
       setIsScanOpen(false);
       setScanValue('');
@@ -542,17 +530,11 @@ export default function EventManagement() {
         return;
       }
 
-      if (!scanProof || scannedVoucherId !== (ticket.voucherId || ticket.id)) {
-        alert('Scan this ticket successfully before redeeming it.');
-        return;
-      }
-
       const res = await fetch('/api/redeem', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           voucherId: ticket.voucherId || ticket.id,
-          scanProof,
         }),
       });
 
@@ -573,8 +555,6 @@ export default function EventManagement() {
           prev.map(t => t.id === id ? { ...t, status: 'Redeemed' } : t)
         );
         setSelectedTicket(null);
-        setScanProof(null);
-        setScannedVoucherId(null);
         setShowRedeemSuccess(true);
       } else {
         console.error('Redemption failed:', result.error);
@@ -1162,8 +1142,6 @@ export default function EventManagement() {
       {selectedTicket && (
         <div className="modal-overlay" onClick={() => {
           setSelectedTicket(null);
-          setScanProof(null);
-          setScannedVoucherId(null);
         }}>
           <div className="modal-panel" onClick={e => e.stopPropagation()}>
             {/* Header */}
@@ -1171,8 +1149,6 @@ export default function EventManagement() {
               <h2 className="modal-title">Booking Details</h2>
               <button className="modal-close" onClick={() => {
                 setSelectedTicket(null);
-                setScanProof(null);
-                setScannedVoucherId(null);
               }} aria-label="Close">
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
@@ -1242,18 +1218,12 @@ export default function EventManagement() {
               <button
                 data-viewer-write
                 className="modal-btn-redeem"
-                disabled={
-                  selectedTicket.status === 'Redeemed'
-                  || !scanProof
-                  || scannedVoucherId !== (selectedTicket.voucherId || selectedTicket.id)
-                }
+                disabled={selectedTicket.status === 'Redeemed'}
                 onClick={() => handleRedeem(selectedTicket.id)}
               >
                 {selectedTicket.status === 'Redeemed'
                   ? '✓ Ticket Redeemed'
-                  : !scanProof || scannedVoucherId !== (selectedTicket.voucherId || selectedTicket.id)
-                    ? 'Scan Ticket to Redeem'
-                    : 'Redeem Ticket'}
+                  : 'Redeem Ticket'}
               </button>
             </div>
           </div>

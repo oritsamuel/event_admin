@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { COOKIE_NAME, decodeSession, verifyScanProof } from '../../../lib/auth-session';
+import { COOKIE_NAME, decodeSession } from '../../../lib/auth-session';
 import { resolveBranchCode } from '../../../lib/resolve-auth-assignment';
 
-const API_URL = 'http://196.191.244.130:62626';
+const API_URL = process.env.HULUBEJE_LEGACY_API_BASE_URL;
 const API_KEY = process.env.HULUBEJE_API_KEY;
 
 export async function POST(request: NextRequest) {
+  if (!API_URL) {
+    return NextResponse.json({ success: false, error: 'Redemption service is not configured.' }, { status: 500 });
+  }
+
   const session = decodeSession(request.cookies.get(COOKIE_NAME)?.value);
   if (!session) {
     return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
@@ -41,7 +45,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { voucherId, scanProof } = body as { voucherId?: unknown; scanProof?: unknown };
+    const { voucherId } = body as { voucherId?: unknown };
     const redeemIdentifier = voucherId !== undefined && voucherId !== null
       ? String(voucherId).trim()
       : '';
@@ -53,7 +57,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const branchCode = await resolveBranchCode(companyId, branchId);
+    const resolvedBranchCode = await resolveBranchCode(companyId, branchId);
+    const branchCode = resolvedBranchCode || session.branchCode?.trim();
     if (!branchCode) {
       return NextResponse.json(
         { success: false, error: 'Unable to resolve the assigned branch code from Hulubeje.' },
@@ -61,22 +66,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (
-      typeof scanProof !== 'string'
-      || !verifyScanProof(scanProof, {
-        voucherId: redeemIdentifier,
-        companyId,
-        branchId: session.branchCode || branchId,
-      })
-    ) {
-      return NextResponse.json(
-        { success: false, error: 'Scan this ticket successfully before redeeming it.' },
-        { status: 403 }
-      );
-    }
-
     try {
       const upstreamUrl = `${API_URL}/api/event/redeem_event_ticket?company=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchCode)}&voucherId=${encodeURIComponent(redeemIdentifier)}&phoneNumber=${encodeURIComponent(phoneNumber)}`;
+      const storedToken = session.token.trim().replace(/^Bearer\s+/i, '');
+      const authorization = `Bearer ${storedToken}`;
       console.info('Redeeming ticket upstream:', {
         companyId,
         branchCode,
@@ -87,10 +80,11 @@ export async function POST(request: NextRequest) {
         {
           method: 'GET',
           headers: {
+            Accept: 'application/json',
             'x-api-key': API_KEY,
-            Authorization: `Bearer ${session.token}`,
-            'Content-Type': 'application/json',
+            Authorization: authorization,
           },
+          cache: 'no-store',
         }
       );
 
@@ -121,8 +115,33 @@ export async function POST(request: NextRequest) {
       }
 
       const errorText = await response.text();
+      let errorMessage = errorText;
+      if (errorText) {
+        try {
+          const errorPayload = JSON.parse(errorText) as Record<string, unknown>;
+          const errorMessages = Array.from(Object.entries(errorPayload))
+            .filter(([key]) => /error.?messages?/i.test(key))
+            .flatMap(([, value]) => Array.isArray(value) ? value : [value])
+            .filter((value): value is string => typeof value === 'string');
+          errorMessage = errorMessages.join(' ')
+            || (typeof errorPayload.message === 'string' ? errorPayload.message : '')
+            || (typeof errorPayload.error === 'string' ? errorPayload.error : '')
+            || (typeof errorPayload.errorMessage === 'string' ? errorPayload.errorMessage : '')
+            || errorText;
+        } catch {
+          // Keep the plain-text response as the error message.
+        }
+      }
+      console.error('Redemption upstream error:', {
+        status: response.status,
+        statusText: response.statusText,
+        body: errorText,
+      });
+      const diagnostic = response.status === 403
+        ? 'The redemption service denied the logged-in user token or tenant assignment.'
+        : errorMessage;
       return NextResponse.json(
-        { success: false, error: errorText || `Redemption failed with HTTP ${response.status}.` },
+        { success: false, error: diagnostic || `Redemption failed with HTTP ${response.status}.` },
         { status: response.status || 502 }
       );
     } catch (upstreamError) {

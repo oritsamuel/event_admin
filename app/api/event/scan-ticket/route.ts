@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { COOKIE_NAME, createScanProof, decodeSession } from '../../../../lib/auth-session';
 
-const API_URL = 'http://196.191.244.136:8090/api/event/get_saved_event_txns';
+const API_URL = `${process.env.HULUBEJE_LEGACY_API_BASE_URL ?? ''}/api/event/get_saved_event_txns`;
 const API_KEY = process.env.HULUBEJE_API_KEY;
-const QR_DECRYPTION_PASSWORD = process.env.QR_DECRYPTION_PASSWORD ?? 'MAKV2SPBNI992121';
+const QR_DECRYPTION_PASSWORD = process.env.QR_DECRYPTION_PASSWORD;
 
 async function decryptQr(cipherText: string, password: string) {
   const parts = cipherText.trim().split(',');
@@ -56,6 +56,14 @@ function getValue(item: Record<string, unknown>, ...keys: string[]) {
 }
 
 export async function POST(request: NextRequest) {
+  if (!process.env.HULUBEJE_LEGACY_API_BASE_URL) {
+    return NextResponse.json({ success: false, error: 'Ticket lookup is not configured.' }, { status: 500 });
+  }
+
+  if (!QR_DECRYPTION_PASSWORD) {
+    return NextResponse.json({ success: false, error: 'QR decryption is not configured.' }, { status: 500 });
+  }
+
   if (!API_KEY) {
     return NextResponse.json({ success: false, error: 'Ticket lookup is not configured.' }, { status: 500 });
   }

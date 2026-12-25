@@ -30,12 +30,14 @@ function getPayloadArray(payload: unknown): Merchant[] {
 }
 
 export async function resolveBranchCode(companyId: string, branchId: string) {
+  if (!process.env.HULUBEJE_API_BASE_URL) return undefined;
+
   const apiKey = process.env.HULUBEJE_API_KEY;
   if (!apiKey) return undefined;
 
   try {
     const response = await fetch(
-      `https://v7-hulubeje.cnetcommerce.com/api/auth/merchants/${encodeURIComponent(companyId)}/branches`,
+      `${process.env.HULUBEJE_API_BASE_URL}/api/auth/merchants/${encodeURIComponent(companyId)}/branches`,
       {
         headers: { 'x-api-key': apiKey, Accept: 'application/json' },
         cache: 'no-store',
@@ -58,6 +60,7 @@ export async function resolveBranchCode(companyId: string, branchId: string) {
 
 export async function resolveAuthAssignment(loginPayload: unknown): Promise<ResolvedAssignment> {
   const assignment: ResolvedAssignment = extractAssignment(loginPayload);
+  if (!process.env.HULUBEJE_API_BASE_URL) return assignment;
   const apiKey = process.env.HULUBEJE_API_KEY;
   if (!apiKey) return assignment;
 
@@ -65,7 +68,7 @@ export async function resolveAuthAssignment(loginPayload: unknown): Promise<Reso
   let merchants: Merchant[] = [];
 
   try {
-    const response = await fetch('https://v7-hulubeje.cnetcommerce.com/api/auth/merchants', {
+    const response = await fetch(`${process.env.HULUBEJE_API_BASE_URL}/api/auth/merchants`, {
       headers,
       cache: 'no-store',
     });
@@ -98,7 +101,7 @@ export async function resolveAuthAssignment(loginPayload: unknown): Promise<Reso
 
   try {
     const response = await fetch(
-      `https://v7-hulubeje.cnetcommerce.com/api/auth/merchants/${encodeURIComponent(merchantIdForBranches)}/branches`,
+      `${process.env.HULUBEJE_API_BASE_URL}/api/auth/merchants/${encodeURIComponent(merchantIdForBranches)}/branches`,
       { headers, cache: 'no-store' }
     );
     if (!response.ok) return assignment;

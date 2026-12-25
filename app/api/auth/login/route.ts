@@ -4,8 +4,8 @@ import { extractPermissions, extractToken, extractUserId } from '../../../../lib
 import { resolveAuthAssignment } from '../../../../lib/resolve-auth-assignment';
 import { decodeTenantAssignment } from '../../../../lib/tenant-link';
 
-const API_URL = 'https://v7-hulubeje.cnetcommerce.com/api/auth/login';
 const API_KEY = process.env.HULUBEJE_API_KEY;
+const API_URL = `${process.env.HULUBEJE_API_BASE_URL ?? ''}/api/auth/login`;
 
 type LoginResponse = {
   isSuccessful?: boolean;
@@ -47,6 +47,10 @@ function getErrorMessage(payload: LoginResponse, fallback: string) {
 }
 
 export async function POST(request: Request) {
+  if (!process.env.HULUBEJE_API_BASE_URL) {
+    return NextResponse.json({ success: false, error: 'Login service is not configured.' }, { status: 500 });
+  }
+
   let credentials: {
     phoneNumber?: unknown;
     password?: unknown;

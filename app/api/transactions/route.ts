@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { COOKIE_NAME, decodeSession } from '../../../lib/auth-session';
 
-const API_URL = 'https://v7-hulubeje.cnetcommerce.com/api/event/get_saved_event_txns';
+const API_URL = `${process.env.HULUBEJE_API_BASE_URL ?? ''}/api/event/get_saved_event_txns`;
 const API_KEY = process.env.HULUBEJE_API_KEY;
 
 type RawTransaction = Record<string, unknown>;
@@ -74,6 +74,10 @@ function normalizeTransactions(transactions: RawTransaction[]): NormalizedTransa
 }
 
 export async function GET(request: NextRequest) {
+  if (!process.env.HULUBEJE_API_BASE_URL) {
+    return NextResponse.json({ success: false, error: 'Transaction service is not configured.' }, { status: 500 });
+  }
+
   const session = decodeSession(request.cookies.get(COOKIE_NAME)?.value);
   if (!session) {
     return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });

@@ -14,12 +14,14 @@ export default function LoginForm({ data }: { data?: string }) {
   const tenantUrl = data ? `/?data=${encodeURIComponent(data)}` : "/";
 
   useEffect(() => {
+    if (data) window.sessionStorage.setItem("tenant-data", data);
+
     fetch("/api/auth/session", { cache: "no-store" })
       .then((response) => {
         if (response.ok) router.replace(tenantUrl);
       })
       .catch(() => undefined);
-  }, [router, tenantUrl]);
+  }, [data, router, tenantUrl]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

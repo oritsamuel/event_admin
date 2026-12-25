@@ -8,9 +8,9 @@ const nextConfig: NextConfig = {
     agentFeedback: true,
   },
 
-  allowedDevOrigins: [
-    "192.168.56.1:3000",
-  ],
+  allowedDevOrigins: process.env.ALLOWED_DEV_ORIGIN
+    ? [process.env.ALLOWED_DEV_ORIGIN]
+    : [],
 
   cacheComponents: true,
   partialPrefetching: true,

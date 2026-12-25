@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { COOKIE_NAME, decodeSession } from './auth-session';
 
-const EVENT_API_BASE_URL = 'https://v7-hulubeje.cnetcommerce.com/api/event';
+const EVENT_API_BASE_URL = process.env.HULUBEJE_API_BASE_URL
+  ? `${process.env.HULUBEJE_API_BASE_URL}/api/event`
+  : '';
 
 function recordOf(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -56,6 +58,8 @@ export async function forwardTenantEventRequest(
 
   const token = session.token?.trim();
   if (!token) return failure('Your login token is missing. Please sign in again.', 401, true);
+
+  if (!process.env.HULUBEJE_API_BASE_URL) return failure('HULUBEJE_API_BASE_URL is not configured.', 500);
 
   const apiKey = process.env.HULUBEJE_API_KEY;
   if (!apiKey) return failure('HULUBEJE_API_KEY is not configured.', 500);

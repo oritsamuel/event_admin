@@ -16,7 +16,7 @@ export type AuthContext = {
 const COOKIE_NAME = 'hulubeje_session';
 
 function getSigningSecret() {
-  return process.env.AUTH_SECRET || process.env.HULUBEJE_API_KEY;
+  return process.env.AUTH_SECRET;
 }
 
 export function encodeSession(context: AuthContext) {

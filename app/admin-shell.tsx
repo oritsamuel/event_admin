@@ -72,8 +72,10 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [checkingSession, setCheckingSession] = useState(pathname !== "/login");
 
   const handleLogout = async () => {
+    const data = window.sessionStorage.getItem("tenant-data")
+      || new URLSearchParams(window.location.search).get("data");
     await fetch("/api/auth/logout", { method: "POST" });
-    router.replace("/login");
+    router.replace(data ? `/login?data=${encodeURIComponent(data)}` : "/login");
   };
 
   useEffect(() => {
