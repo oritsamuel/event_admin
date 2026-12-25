@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { COOKIE_NAME, decodeSession } from '../../../lib/auth-session';
+import { COOKIE_NAME, decodeSession, verifyScanProof } from '../../../lib/auth-session';
 import { resolveBranchCode } from '../../../lib/resolve-auth-assignment';
 
 const API_URL = process.env.HULUBEJE_LEGACY_API_BASE_URL;
@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { voucherId } = body as { voucherId?: unknown };
+    const { voucherId, scanProof } = body as { voucherId?: unknown; scanProof?: unknown };
     const redeemIdentifier = voucherId !== undefined && voucherId !== null
       ? String(voucherId).trim()
       : '';
@@ -54,6 +54,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: 'Missing required field: voucherId' },
         { status: 400 }
+      );
+    }
+
+    if (!verifyScanProof(
+      typeof scanProof === 'string' ? scanProof : undefined,
+      {
+        voucherId: redeemIdentifier,
+        companyId,
+        branchId: session.branchCode || branchId,
+      }
+    )) {
+      return NextResponse.json(
+        { success: false, error: 'A valid QR scan is required before redeeming this ticket.' },
+        { status: 403 }
       );
     }
 

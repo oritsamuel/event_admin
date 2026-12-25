@@ -25,6 +25,7 @@ type TicketTransaction = {
   invitedContact: string;
   status: 'Booked' | 'Redeemed';
   ticketType: string;
+  scanProof?: string;
 };
 
 type Summary = {
@@ -421,18 +422,19 @@ export default function EventManagement() {
         success?: boolean;
         data?: Record<string, unknown>;
         error?: string;
+        scanProof?: string;
       } | null;
 
       if (attemptId !== scanAttemptIdRef.current) {
         return;
       }
 
-      if (!response.ok || !result?.success || !result.data) {
+      if (!response.ok || !result?.success || !result.data || typeof result.scanProof !== 'string') {
         setScanError(result?.error || 'Unable to retrieve the ticket for this QR code.');
         return;
       }
 
-      const ticket = mapApiTransactionToTicket(result.data);
+      const ticket = { ...mapApiTransactionToTicket(result.data), scanProof: result.scanProof };
       if (ticket.status === 'Redeemed') {
         setSelectedTicket(null);
         setShowAlreadyRedeemed(true);
@@ -520,10 +522,12 @@ export default function EventManagement() {
     await startCameraScan(nextFacingMode);
   };
 
-  const handleRedeem = async (id: string) => {
+  const handleRedeem = async (ticket: TicketTransaction) => {
     try {
-      const ticket = transactions.find(t => t.id === id);
-      if (!ticket) return;
+      if (!ticket.scanProof) {
+        alert('Scan the ticket QR code before redeeming.');
+        return;
+      }
 
       if (!assignment) {
         alert('The authenticated company or branch assignment is unavailable.');
@@ -535,6 +539,7 @@ export default function EventManagement() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           voucherId: ticket.voucherId || ticket.id,
+          scanProof: ticket.scanProof,
         }),
       });
 
@@ -552,7 +557,7 @@ export default function EventManagement() {
 
       if (result.success) {
         setTransactions(prev =>
-          prev.map(t => t.id === id ? { ...t, status: 'Redeemed' } : t)
+          prev.map(t => t.id === ticket.id ? { ...t, status: 'Redeemed' } : t)
         );
         setSelectedTicket(null);
         setShowRedeemSuccess(true);
@@ -1218,12 +1223,12 @@ export default function EventManagement() {
               <button
                 data-viewer-write
                 className="modal-btn-redeem"
-                disabled={selectedTicket.status === 'Redeemed'}
-                onClick={() => handleRedeem(selectedTicket.id)}
+                disabled={selectedTicket.status === 'Redeemed' || !selectedTicket.scanProof}
+                onClick={() => handleRedeem(selectedTicket)}
               >
                 {selectedTicket.status === 'Redeemed'
                   ? '✓ Ticket Redeemed'
-                  : 'Redeem Ticket'}
+                  : selectedTicket.scanProof ? 'Redeem Ticket' : 'Scan QR to Redeem'}
               </button>
             </div>
           </div>
