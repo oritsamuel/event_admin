@@ -870,7 +870,7 @@ export default function EventManagement() {
                       <span className="manual-ticket-result-main">
                         <strong>{ticket.eventName}</strong>
                         <span>{ticket.ticketType} · {ticket.voucherCode}</span>
-                        <span>Payment reference: {ticket.paymentReference || '—'}</span>
+                        <span>{ticket.paymentReference || '—'}</span>
                       </span>
                       <span className={`manual-ticket-status ${ticket.status === 'Redeemed' ? 'redeemed' : 'booked'}`}>
                         {ticket.status}
