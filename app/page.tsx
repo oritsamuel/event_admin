@@ -883,6 +883,31 @@ export default function EventManagement() {
         </div>
       )}
 
+      <section className="mobile-scanner-home" aria-label="Ticket scanner home">
+        <div className="mobile-scanner-home-content">
+          <div className="mobile-scanner-art" aria-hidden="true">
+            <svg viewBox="0 0 120 120" fill="none">
+              <path d="M22 43V28a6 6 0 0 1 6-6h15M77 22h15a6 6 0 0 1 6 6v15M98 77v15a6 6 0 0 1-6 6H77M43 98H28a6 6 0 0 1-6-6V77" />
+              <rect x="39" y="39" width="17" height="17" rx="1" />
+              <rect x="44" y="44" width="7" height="7" />
+              <rect x="64" y="39" width="17" height="17" rx="1" />
+              <rect x="69" y="44" width="7" height="7" />
+              <rect x="39" y="64" width="17" height="17" rx="1" />
+              <rect x="44" y="69" width="7" height="7" />
+              <path d="M65 64h6v6h-6zm11 0h5v5h-5zm-11 11h5v5h-5zm11 0h5v5h-5zm-5-6h5v6h-5zm11 6h5v5h-5z" />
+            </svg>
+          </div>
+          <h1>Scan <span>QR Code</span></h1>
+          <p>Scan a ticket QR code to verify and redeem.</p>
+          <button type="button" className="mobile-start-scanning" onClick={openScanModal}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3M8 8h8v8H8z" />
+            </svg>
+            <span>Start Scanning</span>
+          </button>
+        </div>
+      </section>
+
       <div className="event-dashboard event-booking-page">
       {/* HEADER */}
       <header className="header animate-fade-in delay-1">
@@ -918,26 +943,38 @@ export default function EventManagement() {
           {/* SUMMARY CARDS */}
           <div className="stats-grid animate-fade-in delay-2">
             <div className="stat-card glass-panel">
-              <div className="stat-title">Total Revenue</div>
+              <div className="stat-card-heading">
+                <div className="stat-title">Total Revenue</div>
+                <span className="stat-icon stat-icon-revenue" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2" /><path d="M3 10h18m-5 4h2" /></svg></span>
+              </div>
               <div className="stat-value highlight">
                 {summary.totalRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB
               </div>
             </div>
 
             <div className="stat-card glass-panel">
-              <div className="stat-title">Total Bookings</div>
+              <div className="stat-card-heading">
+                <div className="stat-title">Total Bookings</div>
+                <span className="stat-icon stat-icon-bookings" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M8 3v4m8-4v4M3 10h18" /></svg></span>
+              </div>
               <div className="stat-value">{summary.totalBookings}</div>
             </div>
 
             <div className="stat-card glass-panel">
-              <div className="stat-title">Total Redeemed</div>
+              <div className="stat-card-heading">
+                <div className="stat-title">Total Redeemed</div>
+                <span className="stat-icon stat-icon-redeemed" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="m8 12 2.5 2.5L16 9" /></svg></span>
+              </div>
               <div className="stat-value" style={{ color: 'var(--success)' }}>{summary.totalRedeemed}</div>
               <span className="stat-sub neutral">{summary.redeemedPercent}% of bookings</span>
               <PercentBar percent={summary.redeemedPercent} color="var(--success)" />
             </div>
 
             <div className="stat-card glass-panel">
-              <div className="stat-title">Not Redeemed</div>
+              <div className="stat-card-heading">
+                <div className="stat-title">Not Redeemed</div>
+                <span className="stat-icon stat-icon-pending" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v6m0 4h.01" /></svg></span>
+              </div>
               <div className="stat-value" style={{ color: 'var(--warning)' }}>{summary.notRedeemed}</div>
               <span className="stat-sub neutral">{summary.notRedeemedPercent}% of bookings</span>
               <PercentBar percent={summary.notRedeemedPercent} color="var(--warning)" />
@@ -959,12 +996,6 @@ export default function EventManagement() {
                   <span aria-hidden="true">◉</span>
                   Scan QR
                 </button>
-                <select className="filter-select" value={filterType} onChange={e => setFilterType(e.target.value)}>
-                  <option value="All">All Ticket Types</option>
-                  <option value="Regular">Regular</option>
-                  <option value="VIP">VIP</option>
-                  <option value="VVIP">VVIP</option>
-                </select>
               </div>
             </div>
 
@@ -985,8 +1016,18 @@ export default function EventManagement() {
                 />
               </div>
 
+              <div className="filter-group filter-group-type">
+                <label className="filter-label" htmlFor="filter-type">Ticket Type</label>
+                <select id="filter-type" className="filter-select" value={filterType} onChange={e => setFilterType(e.target.value)}>
+                  <option value="All">All Ticket Types</option>
+                  <option value="Regular">Regular</option>
+                  <option value="VIP">VIP</option>
+                  <option value="VVIP">VVIP</option>
+                </select>
+              </div>
+
               {/* Event Name */}
-              <div className="filter-group">
+              <div className="filter-group filter-group-event">
                 <label className="filter-label" htmlFor="filter-event">Event Name</label>
                 <select id="filter-event" className="filter-select" value={filterEvent} onChange={e => setFilterEvent(e.target.value)}>
                   <option value="All">All Events</option>
@@ -995,7 +1036,7 @@ export default function EventManagement() {
               </div>
 
               {/* Organizer */}
-              <div className="filter-group">
+              <div className="filter-group filter-group-organizer">
                 <label className="filter-label" htmlFor="filter-organizer">Event Organizer</label>
                 <select id="filter-organizer" className="filter-select" value={filterOrganizer} onChange={e => setFilterOrganizer(e.target.value)}>
                   <option value="All">All Organizers</option>
@@ -1004,7 +1045,7 @@ export default function EventManagement() {
               </div>
 
               {/* Status */}
-              <div className="filter-group">
+              <div className="filter-group filter-group-status">
                 <label className="filter-label" htmlFor="filter-status">Status</label>
                 <select id="filter-status" className="filter-select" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
                   <option value="All">All Status</option>
@@ -1014,7 +1055,7 @@ export default function EventManagement() {
               </div>
 
               {/* Payment Method */}
-              <div className="filter-group">
+              <div className="filter-group filter-group-payment">
                 <label className="filter-label" htmlFor="filter-payment">Payment Method</label>
                 <select id="filter-payment" className="filter-select" value={filterPayment} onChange={e => setFilterPayment(e.target.value)}>
                   <option value="All">All</option>
@@ -1023,7 +1064,7 @@ export default function EventManagement() {
               </div>
 
               {/* Date Range */}
-              <div className="filter-group">
+              <div className="filter-group filter-group-date-from">
                 <label className="filter-label">Booking Date From</label>
                 <input
                   id="filter-date-from"
@@ -1034,7 +1075,7 @@ export default function EventManagement() {
                 />
               </div>
 
-              <div className="filter-group">
+              <div className="filter-group filter-group-date-to">
                 <label className="filter-label">To</label>
                 <input
                   id="filter-date-to"
