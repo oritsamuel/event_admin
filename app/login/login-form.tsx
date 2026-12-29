@@ -10,15 +10,28 @@ export default function LoginForm({ data }: { data?: string }) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [tenantMismatch, setTenantMismatch] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const tenantUrl = data ? `/?data=${encodeURIComponent(data)}` : "/";
 
   useEffect(() => {
     if (data) window.sessionStorage.setItem("tenant-data", data);
 
-    fetch("/api/auth/session", { cache: "no-store" })
-      .then((response) => {
-        if (response.ok) router.replace(tenantUrl);
+    const sessionUrl = data
+      ? `/api/auth/session?data=${encodeURIComponent(data)}`
+      : "/api/auth/session";
+
+    fetch(sessionUrl, { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return;
+
+        const session = await response.json();
+        if (session.tenantMatches === false) {
+          setTenantMismatch(true);
+          return;
+        }
+
+        router.replace(tenantUrl);
       })
       .catch(() => undefined);
   }, [data, router, tenantUrl]);
@@ -75,6 +88,11 @@ export default function LoginForm({ data }: { data?: string }) {
             <>
               <h2>Welcome back</h2>
               <p>Sign in to your Hulubeje account</p>
+              {tenantMismatch && (
+                <p className="login-error" role="status">
+                  This browser is signed in to a different company. Sign in below to switch.
+                </p>
+              )}
 
               <form onSubmit={handleSubmit} className="login-form">
             <label className="login-field-label" htmlFor="phone-number">Phone number</label>

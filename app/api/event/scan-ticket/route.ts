@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { COOKIE_NAME, createScanProof, decodeSession } from '../../../../lib/auth-session';
 
-const API_URL = `${process.env.HULUBEJE_LEGACY_API_BASE_URL ?? ''}/api/event/get_saved_event_txns`;
-const API_KEY = process.env.HULUBEJE_API_KEY;
 const QR_DECRYPTION_PASSWORD = process.env.QR_DECRYPTION_PASSWORD;
 
 async function decryptQr(cipherText: string, password: string) {
@@ -30,46 +28,16 @@ async function decryptQr(cipherText: string, password: string) {
   return new TextDecoder().decode(plaintext);
 }
 
-function getTransactions(payload: unknown): Record<string, unknown>[] {
-  if (!payload || typeof payload !== 'object') {
-    return [];
-  }
-
-  if (Array.isArray(payload)) {
-    return payload.filter((value): value is Record<string, unknown> => !!value && typeof value === 'object');
-  }
-
-  const response = payload as Record<string, unknown>;
-  const list = [response.data, response.items, response.transactions, response.result]
-    .find((value) => Array.isArray(value));
-
-  return Array.isArray(list)
-    ? list.filter((value): value is Record<string, unknown> => !!value && typeof value === 'object')
-    : [];
-}
-
-function getValue(item: Record<string, unknown>, ...keys: string[]) {
-  const actualKey = Object.keys(item).find((candidate) =>
-    keys.some((key) => candidate.toLowerCase() === key.toLowerCase())
-  );
-  return actualKey ? item[actualKey] : undefined;
-}
-
 export async function POST(request: NextRequest) {
-  if (!process.env.HULUBEJE_LEGACY_API_BASE_URL) {
-    return NextResponse.json({ success: false, error: 'Ticket lookup is not configured.' }, { status: 500 });
-  }
-
   if (!QR_DECRYPTION_PASSWORD) {
     return NextResponse.json({ success: false, error: 'QR decryption is not configured.' }, { status: 500 });
   }
 
-  if (!API_KEY) {
-    return NextResponse.json({ success: false, error: 'Ticket lookup is not configured.' }, { status: 500 });
-  }
-
   const session = decodeSession(request.cookies.get(COOKIE_NAME)?.value);
-  if (!session?.token) {
+  if (!session) {
+    return NextResponse.json({ success: false, error: 'Authentication required. Please sign in again.' }, { status: 401 });
+  }
+  if (!session.token) {
     return NextResponse.json({ success: false, error: 'Authentication token is missing. Please sign in again.' }, { status: 401 });
   }
 
@@ -136,58 +104,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const upstreamUrl = new URL(API_URL);
-  upstreamUrl.searchParams.set('company', companyId);
-  upstreamUrl.searchParams.set('branchId', branchId);
-
-  try {
-    const response = await fetch(upstreamUrl, {
-      method: 'GET',
-      headers: {
-        'x-api-key': API_KEY,
-        Authorization: `Bearer ${session.token}`,
-        Accept: 'application/json',
-      },
-      cache: 'no-store',
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error(`Ticket lookup API error: ${response.status} ${response.statusText}`, errorText);
-      return NextResponse.json(
-        { success: false, error: errorText || `Ticket lookup failed with HTTP ${response.status}.` },
-        { status: response.status }
-      );
-    }
-
-    const payload: unknown = await response.json();
-    if (
-      payload &&
-      typeof payload === 'object' &&
-      ('success' in payload && payload.success === false || 'isSuccessful' in payload && payload.isSuccessful === false)
-    ) {
-      return NextResponse.json({ success: false, error: 'The event service could not retrieve these transactions.' }, { status: 502 });
-    }
-
-    const matchingTransaction = getTransactions(payload).find((transaction) => {
-      const id = String(getValue(transaction, 'voucherId', 'voucher_id') ?? '').trim();
-      return id.toLowerCase() === voucherId.toLowerCase();
-    });
-
-    if (!matchingTransaction) {
-      return NextResponse.json(
-        { success: false, error: 'No ticket was found for this voucher in the signed-in company and branch.' },
-        { status: 404 }
-      );
-    }
-
-    const scanProof = createScanProof({
-      voucherId,
-      companyId,
-      branchId: session.branchCode || branchId,
-    });
-    return NextResponse.json({ success: true, data: matchingTransaction, scanProof });
-  } catch {
-    return NextResponse.json({ success: false, error: 'Could not reach the event service. Please try again.' }, { status: 502 });
-  }
+  const scanProof = createScanProof({
+    voucherId,
+    companyId,
+    branchId: session.branchCode || branchId,
+  });
+  return NextResponse.json({ success: true, data: { voucherId }, scanProof });
 }

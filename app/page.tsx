@@ -434,12 +434,21 @@ export default function EventManagement() {
         return;
       }
 
-      const ticket = { ...mapApiTransactionToTicket(result.data), scanProof: result.scanProof };
-      if (ticket.status === 'Redeemed') {
+      const scannedVoucherId = String(result.data.voucherId ?? '').trim();
+      const ticket = transactions.find((candidate) =>
+        (candidate.voucherId || candidate.id).toLowerCase() === scannedVoucherId.toLowerCase()
+      );
+      if (!ticket) {
+        setScanError('No matching ticket is loaded. Refresh the ticket list and try again.');
+        return;
+      }
+
+      const scannedTicket = { ...ticket, scanProof: result.scanProof };
+      if (scannedTicket.status === 'Redeemed') {
         setSelectedTicket(null);
         setShowAlreadyRedeemed(true);
       } else {
-        openTicketDetails(ticket);
+        openTicketDetails(scannedTicket);
       }
       setIsScanOpen(false);
       setScanValue('');
