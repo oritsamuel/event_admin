@@ -634,6 +634,8 @@ body {
   font-size: 0.78rem;
 }
 
+.manual-ticket-result-main > span { overflow-wrap: anywhere; }
+
 .manual-ticket-result-main strong {
   overflow: hidden;
   color: #172033;
@@ -1489,4 +1491,13 @@ body {
   .event-dashboard .filter-date { box-sizing: border-box; padding: 0 0.35rem; font-size: 0.62rem; }
   .event-dashboard .filter-label { line-height: 1.2; }
   .event-dashboard .btn-clear-filters { grid-column: 1 / -1; }
+}
+
+@media (max-width: 380px), (max-height: 700px) and (max-width: 760px) {
+  .mobile-scanner-home { padding: 0.6rem 0.9rem 1rem; }
+  .mobile-scanner-art { width: 10rem; height: 10rem; margin-bottom: 0.85rem; }
+  .mobile-scanner-art svg { width: 6.2rem; height: 6.2rem; }
+  .mobile-scanner-home h1 { font-size: 1.7rem; }
+  .mobile-scanner-home p { margin: 0.5rem 0 1rem; font-size: 0.9rem; line-height: 1.25; }
+  .mobile-start-scanning { min-height: 3.25rem; font-size: 0.95rem; }
 }
