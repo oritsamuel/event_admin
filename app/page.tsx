@@ -154,11 +154,13 @@ export default function EventManagement() {
   const [filterDateFrom, setFilterDateFrom] = useState<string>('');
   const [filterDateTo, setFilterDateTo] = useState<string>('');
   const [selectedTicket, setSelectedTicket] = useState<TicketTransaction | null>(null);
-  const [showRedeemSuccess, setShowRedeemSuccess] = useState(false);
-  const [showAlreadyRedeemed, setShowAlreadyRedeemed] = useState(false);
+  const [compactTicketDetails, setCompactTicketDetails] = useState(false);
   const [isScanOpen, setIsScanOpen] = useState(false);
   const [scanValue, setScanValue] = useState('');
   const [scanError, setScanError] = useState('');
+  const [scanNotice, setScanNotice] = useState('');
+  const [redemptionError, setRedemptionError] = useState('');
+  const [isRedeeming, setIsRedeeming] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [isLookupLoading, setIsLookupLoading] = useState(false);
   const [manualLookupTickets, setManualLookupTickets] = useState<TicketTransaction[]>([]);
@@ -171,6 +173,14 @@ export default function EventManagement() {
   const activeScanRequestRef = useRef<AbortController | null>(null);
   const scanAttemptIdRef = useRef(0);
   const lastScannedQrRef = useRef('');
+  const missedQrFramesRef = useRef(0);
+  const scannerSessionRef = useRef(0);
+  const scannerOpenRef = useRef(false);
+  const cameraStartingRef = useRef(false);
+  const scanStateRef = useRef<'idle' | 'validating' | 'choosing-ticket' | 'awaiting-confirmation' | 'redeeming'>('idle');
+  const pendingTicketRef = useRef<TicketTransaction | null>(null);
+  const redeemInFlightRef = useRef(false);
+  const transactionsRef = useRef<TicketTransaction[]>([]);
 
   useEffect(() => {
     async function loadDashboard() {
@@ -217,9 +227,11 @@ export default function EventManagement() {
 
         setTransactions(nextTransactions);
         setSummary(nextSummary);
+        transactionsRef.current = nextTransactions;
         setError(false);
       } catch (err) {
         console.error('Failed to fetch transactions:', err);
+        transactionsRef.current = [];
         setTransactions([]);
         setSummary(null);
         setError(true);
@@ -313,8 +325,27 @@ export default function EventManagement() {
     return transactions.filter((ticket) => ticketMatchesValue(ticket, normalized));
   };
 
-  const openTicketDetails = (ticket: TicketTransaction) => {
+  const openTicketDetails = (ticket: TicketTransaction, compact = false) => {
+    if (compact) {
+      pendingTicketRef.current = ticket;
+      scanStateRef.current = 'awaiting-confirmation';
+    }
     setSelectedTicket(ticket);
+    setCompactTicketDetails(compact);
+    setRedemptionError('');
+  };
+
+  const closeTicketDetails = () => {
+    if (redeemInFlightRef.current) return;
+    if (pendingTicketRef.current) {
+      pendingTicketRef.current = null;
+      if (scanStateRef.current === 'awaiting-confirmation') {
+        scanStateRef.current = 'idle';
+      }
+    }
+    setSelectedTicket(null);
+    setCompactTicketDetails(false);
+    setRedemptionError('');
   };
 
   const stopCamera = () => {
@@ -338,25 +369,36 @@ export default function EventManagement() {
   };
 
   const closeScanModal = () => {
+    scannerOpenRef.current = false;
+    scannerSessionRef.current += 1;
     scanAttemptIdRef.current += 1;
     activeScanRequestRef.current?.abort();
     activeScanRequestRef.current = null;
     lastScannedQrRef.current = '';
+    missedQrFramesRef.current = 0;
+    scanStateRef.current = 'idle';
+    pendingTicketRef.current = null;
     setIsScanOpen(false);
     setScanValue('');
     setScanError('');
+    setScanNotice('');
     setManualLookupTickets([]);
     setIsLookupLoading(false);
     stopCamera();
   };
 
   const resolveTicketFromCode = (value: string) => {
+    if (scanStateRef.current !== 'idle') return false;
+    scanStateRef.current = 'validating';
     setIsLookupLoading(true);
+    setScanError('');
+    setScanNotice('');
 
     const matches = lookupTicketsByValue(value);
     if (!value || !normalizeVoucherLookup(value)) {
       setScanError('Enter or scan a valid ticket holder phone number.');
       setIsLookupLoading(false);
+      scanStateRef.current = 'idle';
       return false;
     }
 
@@ -364,32 +406,23 @@ export default function EventManagement() {
       setManualLookupTickets([]);
       setScanError('No ticket was found for that phone number.');
       setIsLookupLoading(false);
+      scanStateRef.current = 'idle';
       return false;
     }
 
     if (matches.length === 1) {
       const ticket = matches[0];
       setManualLookupTickets([]);
-      if (ticket.status === 'Redeemed') {
-      setSelectedTicket(null);
-      setShowAlreadyRedeemed(true);
-      } else {
-        openTicketDetails(ticket);
-        setIsScanOpen(false);
-      }
+      openTicketDetails(ticket, true);
       setScanValue('');
-      setScanError('');
       setIsLookupLoading(false);
-      stopCamera();
       return true;
     }
 
     setManualLookupTickets(matches);
-    setScanError('');
+    scanStateRef.current = 'choosing-ticket';
     setScanValue('');
-    setScanError('');
     setIsLookupLoading(false);
-    stopCamera();
     return true;
   };
 
@@ -400,16 +433,23 @@ export default function EventManagement() {
       return;
     }
 
-    if (activeScanRequestRef.current || lastScannedQrRef.current === rawQr) {
+    if (
+      scanStateRef.current !== 'idle' ||
+      activeScanRequestRef.current ||
+      lastScannedQrRef.current === rawQr
+    ) {
       return;
     }
 
     lastScannedQrRef.current = rawQr;
+    missedQrFramesRef.current = 0;
+    scanStateRef.current = 'validating';
     const attemptId = ++scanAttemptIdRef.current;
     const controller = new AbortController();
     activeScanRequestRef.current = controller;
     setIsLookupLoading(true);
     setScanError('');
+    setScanNotice('');
 
     try {
       const response = await fetch('/api/event/scan-ticket', {
@@ -435,7 +475,7 @@ export default function EventManagement() {
       }
 
       const scannedVoucherId = String(result.data.voucherId ?? '').trim();
-      const ticket = transactions.find((candidate) =>
+      const ticket = transactionsRef.current.find((candidate) =>
         (candidate.voucherId || candidate.id).toLowerCase() === scannedVoucherId.toLowerCase()
       );
       if (!ticket) {
@@ -444,16 +484,10 @@ export default function EventManagement() {
       }
 
       const scannedTicket = { ...ticket, scanProof: result.scanProof };
-      if (scannedTicket.status === 'Redeemed') {
-        setSelectedTicket(null);
-        setShowAlreadyRedeemed(true);
-      } else {
-        openTicketDetails(scannedTicket);
-      }
-      setIsScanOpen(false);
+      openTicketDetails(scannedTicket, true);
       setScanValue('');
       setScanError('');
-      stopCamera();
+      setScanNotice('');
     } catch (error) {
       if (attemptId === scanAttemptIdRef.current && !(error instanceof DOMException && error.name === 'AbortError')) {
         setScanError('Could not decrypt the QR code or retrieve its ticket. Please try again.');
@@ -462,22 +496,30 @@ export default function EventManagement() {
       if (attemptId === scanAttemptIdRef.current) {
         activeScanRequestRef.current = null;
         setIsLookupLoading(false);
+        if (scanStateRef.current === 'validating') {
+          scanStateRef.current = 'idle';
+        }
       }
     }
   };
 
   const startCameraScan = async (preferredFacingMode: 'user' | 'environment' = cameraFacingMode) => {
+    if (!scannerOpenRef.current || scannerControlsRef.current || cameraStartingRef.current) return;
+
     if (!navigator.mediaDevices?.getUserMedia) {
       setScanError('This browser does not support camera scanning. Please use the phone lookup instead.');
       setCameraReady(false);
       return;
     }
 
-    stopCamera();
+    cameraStartingRef.current = true;
+    const sessionId = scannerSessionRef.current;
 
     try {
       const devices = await BrowserQRCodeReader.listVideoInputDevices();
       setAvailableCameras(devices);
+
+      if (!scannerOpenRef.current || sessionId !== scannerSessionRef.current) return;
 
       if (devices.length === 0) {
         setScanError('No camera is available on this device. Please enter the ticket holder phone manually.');
@@ -498,7 +540,17 @@ export default function EventManagement() {
         videoRef.current ?? undefined,
         (result, error) => {
           if (result) {
-            void handleScannedQr(result.getText());
+            missedQrFramesRef.current = 0;
+            const qrText = result.getText().trim();
+            if (qrText && qrText !== lastScannedQrRef.current) {
+              void handleScannedQr(qrText);
+            }
+          } else if (error?.name === 'NotFoundException') {
+            missedQrFramesRef.current += 1;
+            if (missedQrFramesRef.current >= 8 && scanStateRef.current === 'idle') {
+              lastScannedQrRef.current = '';
+              missedQrFramesRef.current = 0;
+            }
           }
 
           if (error && !(error.name === 'NotFoundException')) {
@@ -507,14 +559,29 @@ export default function EventManagement() {
         },
       );
 
+      if (!scannerOpenRef.current || sessionId !== scannerSessionRef.current) {
+        controls.stop();
+        return;
+      }
+
       scannerControlsRef.current = controls;
       setCameraReady(true);
       setScanError('');
     } catch (error) {
-      console.error('Camera access error:', error);
-      stopCamera();
-      setScanError('Camera access was denied or is unavailable. Please allow camera permission or use the manual phone lookup instead.');
-      setCameraReady(false);
+      if (sessionId === scannerSessionRef.current && scannerOpenRef.current) {
+        console.error('Camera access error:', error);
+        setScanError('Camera access was denied or is unavailable. Please allow camera permission or use the manual phone lookup instead.');
+        setCameraReady(false);
+      }
+    } finally {
+      cameraStartingRef.current = false;
+      if (
+        scannerOpenRef.current &&
+        sessionId !== scannerSessionRef.current &&
+        !scannerControlsRef.current
+      ) {
+        void startCameraScan();
+      }
     }
   };
 
@@ -526,23 +593,32 @@ export default function EventManagement() {
 
     const nextFacingMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
     setCameraFacingMode(nextFacingMode);
+    scannerSessionRef.current += 1;
+    stopCamera();
     setScanError('');
     setCameraReady(false);
-    await startCameraScan(nextFacingMode);
+    void startCameraScan(nextFacingMode);
   };
 
   const handleRedeem = async (ticket: TicketTransaction) => {
+    if (redeemInFlightRef.current) return;
+
+    if (!ticket.scanProof) {
+      setRedemptionError('Scan the ticket QR code before redeeming.');
+      return;
+    }
+
+    if (!assignment) {
+      setRedemptionError('The authenticated company or branch assignment is unavailable.');
+      return;
+    }
+
+    redeemInFlightRef.current = true;
+    scanStateRef.current = 'redeeming';
+    setIsRedeeming(true);
+    setRedemptionError('');
+
     try {
-      if (!ticket.scanProof) {
-        alert('Scan the ticket QR code before redeeming.');
-        return;
-      }
-
-      if (!assignment) {
-        alert('The authenticated company or branch assignment is unavailable.');
-        return;
-      }
-
       const res = await fetch('/api/redeem', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -560,37 +636,60 @@ export default function EventManagement() {
       if (!res.ok && !result.success) {
         const fallbackText = isJson ? String(result.error || 'Unknown error') : await res.text();
         console.error('Redemption failed:', fallbackText);
-        alert('Failed to redeem ticket: ' + String(fallbackText || 'Unknown error'));
+        setRedemptionError(String(fallbackText || 'Unable to redeem ticket. Please try again.'));
         return;
       }
 
       if (result.success) {
-        setTransactions(prev =>
-          prev.map(t => t.id === ticket.id ? { ...t, status: 'Redeemed' } : t)
+        const updatedTransactions = transactionsRef.current.map((transaction) =>
+          transaction.id === ticket.id ? { ...transaction, status: 'Redeemed' as const } : transaction
         );
+        transactionsRef.current = updatedTransactions;
+        setTransactions(updatedTransactions);
+        pendingTicketRef.current = null;
+        scanStateRef.current = 'idle';
         setSelectedTicket(null);
-        setShowRedeemSuccess(true);
+        setCompactTicketDetails(false);
+        setRedemptionError('');
+        setScanNotice('Ticket redeemed. Ready for the next scan.');
       } else {
         console.error('Redemption failed:', result.error);
-        alert('Failed to redeem ticket: ' + (result.error || 'Unknown error'));
+        setRedemptionError(result.error || 'Unable to redeem ticket. Please try again.');
       }
     } catch (err) {
       console.error('Redemption error:', err);
-      alert('Failed to redeem ticket');
+      setRedemptionError('Unable to reach the redemption service. The ticket was not marked as redeemed.');
+    } finally {
+      redeemInFlightRef.current = false;
+      setIsRedeeming(false);
+      if (scanStateRef.current === 'redeeming') {
+        scanStateRef.current = 'awaiting-confirmation';
+      }
     }
   };
 
   useEffect(() => {
-    return () => stopCamera();
+    return () => {
+      scannerOpenRef.current = false;
+      scannerSessionRef.current += 1;
+      activeScanRequestRef.current?.abort();
+      stopCamera();
+    };
   }, []);
 
   const openScanModal = () => {
+    scannerOpenRef.current = true;
+    scannerSessionRef.current += 1;
     scanAttemptIdRef.current += 1;
     activeScanRequestRef.current?.abort();
     activeScanRequestRef.current = null;
     lastScannedQrRef.current = '';
+    missedQrFramesRef.current = 0;
+    scanStateRef.current = 'idle';
+    pendingTicketRef.current = null;
     setScanValue('');
     setScanError('');
+    setScanNotice('');
     setIsScanOpen(true);
     window.requestAnimationFrame(() => {
       void startCameraScan();
@@ -713,9 +812,13 @@ export default function EventManagement() {
               <input
                 value={scanValue}
                 onChange={event => {
+                  if (scanStateRef.current === 'choosing-ticket') {
+                    scanStateRef.current = 'idle';
+                  }
                   setScanValue(event.target.value);
                   setManualLookupTickets([]);
                   setScanError('');
+                  setScanNotice('');
                 }}
                 onKeyDown={event => {
                   if (event.key === 'Enter') {
@@ -735,7 +838,19 @@ export default function EventManagement() {
                 </button>
               </div>
 
-              {scanError && <p className="scan-error-message">{scanError}</p>}
+              {scanError && (
+                <div className="scan-feedback scan-feedback-error" role="alert">
+                  <span>{scanError}</span>
+                  <button type="button" onClick={() => setScanError('')}>Dismiss</button>
+                </div>
+              )}
+
+              {scanNotice && (
+                <div className="scan-feedback scan-feedback-success" role="status">
+                  <span>{scanNotice}</span>
+                  <button type="button" onClick={() => setScanNotice('')}>Dismiss</button>
+                </div>
+              )}
 
               {manualLookupTickets.length > 0 && (
                 <div className="manual-ticket-results" role="region" aria-label="Matching tickets">
@@ -749,14 +864,7 @@ export default function EventManagement() {
                       key={ticket.id}
                       onClick={() => {
                         setManualLookupTickets([]);
-                        setIsScanOpen(false);
-                        if (ticket.status === 'Redeemed') {
-                          setSelectedTicket(null);
-                          setShowAlreadyRedeemed(true);
-                        } else {
-                          openTicketDetails(ticket);
-                        }
-                        stopCamera();
+                        openTicketDetails(ticket, true);
                       }}
                     >
                       <span className="manual-ticket-result-main">
@@ -1039,203 +1147,109 @@ export default function EventManagement() {
       ) : null}
       </div>
 
-      {/* ── BOOKING DETAILS MODAL ─────────────────── */}
-      {showAlreadyRedeemed && (
-        <div className="modal-overlay redeem-success-overlay" role="presentation" onClick={() => setShowAlreadyRedeemed(false)}>
-          <div
-            className="redeem-success-modal already-redeemed-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="already-redeemed-title"
-            onClick={event => event.stopPropagation()}
-          >
-            <div className="already-redeemed-art" aria-hidden="true">
-              <span className="already-redeemed-ray already-redeemed-ray-one" />
-              <span className="already-redeemed-ray already-redeemed-ray-two" />
-              <span className="already-redeemed-ray already-redeemed-ray-three" />
-              <div className="already-redeemed-icon">
-                <svg viewBox="0 0 24 24" fill="none">
-                  <path d="M6.5 6.5l11 11m0-11-11 11" />
-                </svg>
-              </div>
-            </div>
-
-            <h2 id="already-redeemed-title" className="already-redeemed-title">Already Redeemed</h2>
-            <p className="already-redeemed-message">
-              This ticket has already been<br />redeemed. Thank you!
-            </p>
-
-            <button
-              type="button"
-              className="redeem-success-primary"
-              onClick={() => {
-                setShowAlreadyRedeemed(false);
-                setIsScanOpen(true);
-              }}
-            >
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M8 8h8v8H8zM11 11h2v2h-2z" />
-              </svg>
-              Scan Another Ticket
-            </button>
-
-            <button
-              type="button"
-              className="redeem-success-home"
-              onClick={() => {
-                setShowAlreadyRedeemed(false);
-                router.push('/');
-              }}
-            >
-              Go to Home
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="m9 5 7 7-7 7" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {showRedeemSuccess && (
-        <div className="modal-overlay redeem-success-overlay" role="presentation" onClick={() => setShowRedeemSuccess(false)}>
-          <div
-            className="redeem-success-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="redeem-success-title"
-            onClick={event => event.stopPropagation()}
-          >
-            <div className="redeem-success-art" aria-hidden="true">
-              <span className="redeem-success-ray redeem-success-ray-left" />
-              <span className="redeem-success-ray redeem-success-ray-right" />
-              <span className="redeem-success-spark redeem-success-spark-one" />
-              <span className="redeem-success-spark redeem-success-spark-two" />
-              <div className="redeem-success-check">
-                <svg viewBox="0 0 24 24" fill="none">
-                  <path d="M5 12.5 10 17l9-10" />
-                </svg>
-              </div>
-            </div>
-
-            <h2 id="redeem-success-title" className="redeem-success-title">Redeemed Successfully!</h2>
-            <p className="redeem-success-message">
-              Ticket has been<br />successfully redeemed.
-            </p>
-
-            <button
-              type="button"
-              className="redeem-success-primary"
-              onClick={() => {
-                setShowRedeemSuccess(false);
-                setIsScanOpen(true);
-              }}
-            >
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M8 8h8v8H8zM11 11h2v2h-2z" />
-              </svg>
-              Scan Another Ticket
-            </button>
-
-            <button
-              type="button"
-              className="redeem-success-home"
-              onClick={() => {
-                setShowRedeemSuccess(false);
-                router.push('/');
-              }}
-            >
-              Go to Home
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="m9 5 7 7-7 7" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      )}
-
       {selectedTicket && (
         <div className="modal-overlay" onClick={() => {
-          setSelectedTicket(null);
+          closeTicketDetails();
         }}>
-          <div className="modal-panel" onClick={e => e.stopPropagation()}>
+          <div className={`modal-panel${compactTicketDetails ? ' booking-details-modal' : ''}`} onClick={e => e.stopPropagation()}>
             {/* Header */}
             <div className="modal-header">
               <h2 className="modal-title">Booking Details</h2>
               <button className="modal-close" onClick={() => {
-                setSelectedTicket(null);
-              }} aria-label="Close">
+                closeTicketDetails();
+              }} aria-label="Close" disabled={isRedeeming}>
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
                 </svg>
               </button>
             </div>
 
-            {/* Status badge */}
-            <div className="modal-status-row">
-              {getStatusBadge(selectedTicket.status)}
-              {getTicketBadge(selectedTicket.ticketType)}
-            </div>
+            {compactTicketDetails && (
+              <div className="modal-status-row">
+                {getStatusBadge(selectedTicket.status)}
+              </div>
+            )}
 
-            <div className="modal-body">
-              {/* Booking Information */}
-              <div className="modal-section">
-                <div className="modal-section-title">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                  Booking Information
-                </div>
+            {compactTicketDetails ? (
+              <div className="modal-body booking-details-body">
                 <div className="modal-detail-row"><span className="modal-detail-label">Customer Name</span><span className="modal-detail-value">{selectedTicket.customerName}</span></div>
-                <div className="modal-detail-row"><span className="modal-detail-label">Customer Contact</span><span className="modal-detail-value">{selectedTicket.customerContact}</span></div>
                 <div className="modal-detail-row"><span className="modal-detail-label">Voucher Code</span><span className="modal-detail-value modal-mono">{selectedTicket.voucherCode}</span></div>
-                <div className="modal-detail-row"><span className="modal-detail-label">Booking Date &amp; Time</span><span className="modal-detail-value">{formatDateTime(selectedTicket.bookingDateTime)}</span></div>
-              </div>
-
-              {/* Event Information */}
-              <div className="modal-section">
-                <div className="modal-section-title">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                  Event Information
-                </div>
                 <div className="modal-detail-row"><span className="modal-detail-label">Event Name</span><span className="modal-detail-value">{selectedTicket.eventName}</span></div>
-                <div className="modal-detail-row"><span className="modal-detail-label">Event Organizer</span><span className="modal-detail-value">{selectedTicket.eventOrganizer}</span></div>
-                <div className="modal-detail-row"><span className="modal-detail-label">Event Date &amp; Time</span><span className="modal-detail-value">{formatDateTime(selectedTicket.eventDateTime)}</span></div>
+                <div className="modal-detail-row"><span className="modal-detail-label">Event Date</span><span className="modal-detail-value">{formatDateTime(selectedTicket.eventDateTime)}</span></div>
                 <div className="modal-detail-row"><span className="modal-detail-label">Ticket Type</span><span className="modal-detail-value">{selectedTicket.ticketType}</span></div>
-              </div>
-
-              {/* Payment Information */}
-              <div className="modal-section">
-                <div className="modal-section-title">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
-                  Payment Information
-                </div>
-                <div className="modal-detail-row"><span className="modal-detail-label">Payment Phone</span><span className="modal-detail-value">{selectedTicket.paymentPhone}</span></div>
-                <div className="modal-detail-row"><span className="modal-detail-label">Payment Method</span><span className="modal-detail-value">{selectedTicket.paymentMethod}</span></div>
-                <div className="modal-detail-row"><span className="modal-detail-label">Payment Reference</span><span className="modal-detail-value modal-mono">{selectedTicket.paymentReference}</span></div>
                 <div className="modal-detail-row"><span className="modal-detail-label">Quantity</span><span className="modal-detail-value">{selectedTicket.quantity}</span></div>
                 <div className="modal-detail-row"><span className="modal-detail-label">Total Price</span><span className="modal-detail-value modal-price">{selectedTicket.totalPrice.toFixed(2)} ETB</span></div>
+                <div className="modal-detail-row"><span className="modal-detail-label">Payment Reference</span><span className="modal-detail-value modal-mono">{selectedTicket.paymentReference}</span></div>
               </div>
-
-              {/* Invitation Information */}
-              {(selectedTicket.invitedToName || selectedTicket.invitedContact) && (
-                <div className="modal-section">
-                  <div className="modal-section-title">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                    Invitation Information
-                  </div>
-                  {selectedTicket.invitedToName && <div className="modal-detail-row"><span className="modal-detail-label">Invited To Name</span><span className="modal-detail-value">{selectedTicket.invitedToName}</span></div>}
-                  {selectedTicket.invitedContact && <div className="modal-detail-row"><span className="modal-detail-label">Invited Contact</span><span className="modal-detail-value">{selectedTicket.invitedContact}</span></div>}
+            ) : (
+              <>
+                <div className="modal-status-row">
+                  {getStatusBadge(selectedTicket.status)}
+                  {getTicketBadge(selectedTicket.ticketType)}
                 </div>
-              )}
-            </div>
+
+                <div className="modal-body">
+                  <div className="modal-section">
+                    <div className="modal-section-title">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                      Booking Information
+                    </div>
+                    <div className="modal-detail-row"><span className="modal-detail-label">Customer Name</span><span className="modal-detail-value">{selectedTicket.customerName}</span></div>
+                    <div className="modal-detail-row"><span className="modal-detail-label">Customer Contact</span><span className="modal-detail-value">{selectedTicket.customerContact}</span></div>
+                    <div className="modal-detail-row"><span className="modal-detail-label">Voucher Code</span><span className="modal-detail-value modal-mono">{selectedTicket.voucherCode}</span></div>
+                    <div className="modal-detail-row"><span className="modal-detail-label">Booking Date &amp; Time</span><span className="modal-detail-value">{formatDateTime(selectedTicket.bookingDateTime)}</span></div>
+                  </div>
+
+                  <div className="modal-section">
+                    <div className="modal-section-title">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                      Event Information
+                    </div>
+                    <div className="modal-detail-row"><span className="modal-detail-label">Event Name</span><span className="modal-detail-value">{selectedTicket.eventName}</span></div>
+                    <div className="modal-detail-row"><span className="modal-detail-label">Event Organizer</span><span className="modal-detail-value">{selectedTicket.eventOrganizer}</span></div>
+                    <div className="modal-detail-row"><span className="modal-detail-label">Event Date &amp; Time</span><span className="modal-detail-value">{formatDateTime(selectedTicket.eventDateTime)}</span></div>
+                    <div className="modal-detail-row"><span className="modal-detail-label">Ticket Type</span><span className="modal-detail-value">{selectedTicket.ticketType}</span></div>
+                  </div>
+
+                  <div className="modal-section">
+                    <div className="modal-section-title">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+                      Payment Information
+                    </div>
+                    <div className="modal-detail-row"><span className="modal-detail-label">Payment Phone</span><span className="modal-detail-value">{selectedTicket.paymentPhone}</span></div>
+                    <div className="modal-detail-row"><span className="modal-detail-label">Payment Method</span><span className="modal-detail-value">{selectedTicket.paymentMethod}</span></div>
+                    <div className="modal-detail-row"><span className="modal-detail-label">Payment Reference</span><span className="modal-detail-value modal-mono">{selectedTicket.paymentReference}</span></div>
+                    <div className="modal-detail-row"><span className="modal-detail-label">Quantity</span><span className="modal-detail-value">{selectedTicket.quantity}</span></div>
+                    <div className="modal-detail-row"><span className="modal-detail-label">Total Price</span><span className="modal-detail-value modal-price">{selectedTicket.totalPrice.toFixed(2)} ETB</span></div>
+                  </div>
+
+                  {(selectedTicket.invitedToName || selectedTicket.invitedContact) && (
+                    <div className="modal-section">
+                      <div className="modal-section-title">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        Invitation Information
+                      </div>
+                      {selectedTicket.invitedToName && <div className="modal-detail-row"><span className="modal-detail-label">Invited To Name</span><span className="modal-detail-value">{selectedTicket.invitedToName}</span></div>}
+                      {selectedTicket.invitedContact && <div className="modal-detail-row"><span className="modal-detail-label">Invited Contact</span><span className="modal-detail-value">{selectedTicket.invitedContact}</span></div>}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            {redemptionError && <p className="redemption-error-message" role="alert">{redemptionError}</p>}
 
             {/* Footer action */}
             <div className="modal-footer">
               <button
                 data-viewer-write
                 className="modal-btn-redeem"
-                disabled={selectedTicket.status === 'Redeemed' || !selectedTicket.scanProof}
+                disabled={selectedTicket.status === 'Redeemed' || !selectedTicket.scanProof || isRedeeming}
                 onClick={() => handleRedeem(selectedTicket)}
               >
-                {selectedTicket.status === 'Redeemed'
+                {isRedeeming
+                  ? 'Redeeming...'
+                  : selectedTicket.status === 'Redeemed'
                   ? '✓ Ticket Redeemed'
                   : selectedTicket.scanProof ? 'Redeem Ticket' : 'Scan QR to Redeem'}
               </button>
