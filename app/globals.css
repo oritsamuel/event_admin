@@ -1269,6 +1269,7 @@ body {
   }
 
   .mobile-scanner-home-content { display: flex; width: min(100%, 30rem); flex-direction: column; align-items: center; }
+  .mobile-event-title { align-self: flex-start; margin: 0 0 1rem; color: #111b31; font-size: 1.45rem; font-weight: 800; line-height: 1.15; text-align: left; }
   .mobile-scanner-art {
     position: relative;
     width: 13.5rem;
@@ -1495,6 +1496,7 @@ body {
 
 @media (max-width: 380px), (max-height: 700px) and (max-width: 760px) {
   .mobile-scanner-home { padding: 0.6rem 0.9rem 1rem; }
+  .mobile-event-title { margin-bottom: 0.45rem; font-size: 1.25rem; }
   .mobile-scanner-art { width: 10rem; height: 10rem; margin-bottom: 0.85rem; }
   .mobile-scanner-art svg { width: 6.2rem; height: 6.2rem; }
   .mobile-scanner-home h1 { font-size: 1.7rem; }

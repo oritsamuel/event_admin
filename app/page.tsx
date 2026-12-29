@@ -886,6 +886,7 @@ export default function EventManagement() {
 
       <section className="mobile-scanner-home" aria-label="Ticket scanner home">
         <div className="mobile-scanner-home-content">
+          <h2 className="mobile-event-title">Event Management</h2>
           <div className="mobile-scanner-art" aria-hidden="true">
             <svg viewBox="0 0 120 120" fill="none">
               <path d="M22 43V28a6 6 0 0 1 6-6h15M77 22h15a6 6 0 0 1 6 6v15M98 77v15a6 6 0 0 1-6 6H77M43 98H28a6 6 0 0 1-6-6V77" />
