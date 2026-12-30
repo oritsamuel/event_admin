@@ -1,3 +1,6 @@
+export const PUBLIC_QR_DECRYPTION_PASSWORD =
+  process.env.NEXT_PUBLIC_QR_DECRYPTION_PASSWORD || 'MAKV2SPBNI992121';
+
 export async function decryptQr(cipherText: string, password: string): Promise<string> {
   const parts = cipherText.trim().split(',');
   const payload = parts.length > 1 ? parts[parts.length - 1] : parts[0];

@@ -4,7 +4,7 @@ import { BrowserQRCodeReader } from '@zxing/browser';
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { decryptQrFields } from '../lib/qr-decryption';
+import { decryptQrFields, PUBLIC_QR_DECRYPTION_PASSWORD } from '../lib/qr-decryption';
 
 type TicketTransaction = {
   id: string;
@@ -455,7 +455,7 @@ export default function EventManagement() {
     setScanNotice('');
 
     try {
-      const password = process.env.NEXT_PUBLIC_QR_DECRYPTION_PASSWORD;
+      const password = PUBLIC_QR_DECRYPTION_PASSWORD;
       if (!password) {
         setScanError('QR decryption is not configured.');
         return;
@@ -496,7 +496,8 @@ export default function EventManagement() {
       setScanNotice('');
     } catch (error) {
       if (attemptId === scanAttemptIdRef.current && !(error instanceof DOMException && error.name === 'AbortError')) {
-        setScanError('Could not decrypt the QR code or retrieve its ticket. Please try again.');
+        const message = error instanceof Error ? error.message : 'Could not decrypt the QR code.';
+        setScanError(message);
       }
     } finally {
       if (attemptId === scanAttemptIdRef.current) {
