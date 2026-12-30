@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { COOKIE_NAME, decodeSession } from '../../../lib/auth-session';
-import { decryptQrFields } from '../../../lib/qr-decryption';
 import { resolveBranchCode } from '../../../lib/resolve-auth-assignment';
 
 const API_URL = process.env.HULUBEJE_LEGACY_API_BASE_URL;
 const API_KEY = process.env.HULUBEJE_API_KEY;
-const QR_DECRYPTION_PASSWORD = process.env.QR_DECRYPTION_PASSWORD;
 
 export async function POST(request: NextRequest) {
   if (!API_URL) {
@@ -47,7 +45,11 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { voucherId, cipherText } = body as { voucherId?: unknown; cipherText?: unknown };
+    const { voucherId, companyId: qrCompanyId, branchId: qrBranchId } = body as {
+      voucherId?: unknown;
+      companyId?: unknown;
+      branchId?: unknown;
+    };
     const redeemIdentifier = voucherId !== undefined && voucherId !== null
       ? String(voucherId).trim()
       : '';
@@ -59,37 +61,25 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (typeof cipherText !== 'string' || !cipherText.trim()) {
+    if (
+      typeof qrCompanyId !== 'string'
+      || typeof qrBranchId !== 'string'
+      || !qrCompanyId.trim()
+      || !qrBranchId.trim()
+    ) {
       return NextResponse.json(
         { success: false, error: 'A valid QR scan is required before redeeming this ticket.' },
         { status: 400 }
       );
     }
 
-    if (!QR_DECRYPTION_PASSWORD) {
-      return NextResponse.json({ success: false, error: 'QR decryption is not configured.' }, { status: 500 });
-    }
-
-    let decrypted;
-    try {
-      decrypted = await decryptQrFields(cipherText, QR_DECRYPTION_PASSWORD);
-    } catch {
-      return NextResponse.json(
-        { success: false, error: 'The QR code could not be decrypted. Check that it is valid.' },
-        { status: 400 }
-      );
-    }
-
-    if (decrypted.voucherId !== redeemIdentifier) {
-      return NextResponse.json({ success: false, error: 'The QR code does not match this ticket.' }, { status: 403 });
-    }
-    if (Number(decrypted.companyId) !== Number(companyId)) {
+    if (Number(qrCompanyId) !== Number(companyId)) {
       return NextResponse.json({ success: false, error: 'This ticket belongs to a different company.' }, { status: 403 });
     }
 
     const assignedBranchMatches = [branchId, session.branchCode]
       .filter((value): value is string => Boolean(value))
-      .some((value) => value.trim() === decrypted.branchId);
+      .some((value) => value.trim() === qrBranchId);
     if (!assignedBranchMatches) {
       return NextResponse.json({ success: false, error: 'This ticket belongs to a different branch in the same company.' }, { status: 403 });
     }

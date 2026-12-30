@@ -27,6 +27,8 @@ type TicketTransaction = {
   status: 'Booked' | 'Redeemed';
   ticketType: string;
   qrCipherText?: string;
+  qrCompanyId?: string;
+  qrBranchId?: string;
 };
 
 type Summary = {
@@ -482,7 +484,12 @@ export default function EventManagement() {
         return;
       }
 
-      const scannedTicket = { ...ticket, qrCipherText: rawQr };
+      const scannedTicket = {
+        ...ticket,
+        qrCipherText: rawQr,
+        qrCompanyId: decrypted.companyId,
+        qrBranchId: decrypted.branchId,
+      };
       openTicketDetails(scannedTicket, true);
       setScanValue('');
       setScanError('');
@@ -623,7 +630,8 @@ export default function EventManagement() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           voucherId: ticket.voucherId || ticket.id,
-          cipherText: ticket.qrCipherText,
+          companyId: ticket.qrCompanyId,
+          branchId: ticket.qrBranchId,
         }),
       });
 
