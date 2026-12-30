@@ -4,6 +4,7 @@ import { BrowserQRCodeReader } from '@zxing/browser';
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { decryptQrFields } from '../lib/qr-decryption';
 
 type TicketTransaction = {
   id: string;
@@ -25,7 +26,7 @@ type TicketTransaction = {
   invitedContact: string;
   status: 'Booked' | 'Redeemed';
   ticketType: string;
-  scanProof?: string;
+  qrCipherText?: string;
 };
 
 type Summary = {
@@ -144,7 +145,7 @@ export default function EventManagement() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [assignment, setAssignment] = useState<{ companyId: string; branchId: string } | null>(null);
+  const [assignment, setAssignment] = useState<{ companyId: string; branchId: string; branchCode?: string } | null>(null);
   const [filterType, setFilterType] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [filterEvent, setFilterEvent] = useState<string>('All');
@@ -200,7 +201,7 @@ export default function EventManagement() {
         return;
       }
 
-      setAssignment({ companyId, branchId });
+      setAssignment({ companyId, branchId, branchCode: String(session.branchCode ?? '') });
 
       async function fetchTransactions() {
       try {
@@ -452,38 +453,36 @@ export default function EventManagement() {
     setScanNotice('');
 
     try {
-      const response = await fetch('/api/event/scan-ticket', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cipherText: rawQr }),
-        signal: controller.signal,
-      });
-      const result = await response.json().catch(() => null) as {
-        success?: boolean;
-        data?: Record<string, unknown>;
-        error?: string;
-        scanProof?: string;
-      } | null;
+      const password = process.env.NEXT_PUBLIC_QR_DECRYPTION_PASSWORD;
+      if (!password) {
+        setScanError('QR decryption is not configured.');
+        return;
+      }
+
+      const decrypted = await decryptQrFields(rawQr, password);
 
       if (attemptId !== scanAttemptIdRef.current) {
         return;
       }
 
-      if (!response.ok || !result?.success || !result.data || typeof result.scanProof !== 'string') {
-        setScanError(result?.error || 'Unable to retrieve the ticket for this QR code.');
+      if (decrypted.companyId !== assignment?.companyId) {
+        setScanError('This ticket belongs to a different company.');
+        return;
+      }
+      if (!assignment || (decrypted.branchId !== assignment.branchId && decrypted.branchId !== assignment.branchCode)) {
+        setScanError('This ticket belongs to a different branch in the same company.');
         return;
       }
 
-      const scannedVoucherId = String(result.data.voucherId ?? '').trim();
       const ticket = transactionsRef.current.find((candidate) =>
-        (candidate.voucherId || candidate.id).toLowerCase() === scannedVoucherId.toLowerCase()
+        (candidate.voucherId || candidate.id).toLowerCase() === decrypted.voucherId.toLowerCase()
       );
       if (!ticket) {
         setScanError('No matching ticket is loaded. Refresh the ticket list and try again.');
         return;
       }
 
-      const scannedTicket = { ...ticket, scanProof: result.scanProof };
+      const scannedTicket = { ...ticket, qrCipherText: rawQr };
       openTicketDetails(scannedTicket, true);
       setScanValue('');
       setScanError('');
@@ -603,7 +602,7 @@ export default function EventManagement() {
   const handleRedeem = async (ticket: TicketTransaction) => {
     if (redeemInFlightRef.current) return;
 
-    if (!ticket.scanProof) {
+    if (!ticket.qrCipherText) {
       setRedemptionError('Scan the ticket QR code before redeeming.');
       return;
     }
@@ -624,7 +623,7 @@ export default function EventManagement() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           voucherId: ticket.voucherId || ticket.id,
-          scanProof: ticket.scanProof,
+          cipherText: ticket.qrCipherText,
         }),
       });
 
@@ -1287,14 +1286,14 @@ export default function EventManagement() {
               <button
                 data-viewer-write
                 className="modal-btn-redeem"
-                disabled={selectedTicket.status === 'Redeemed' || !selectedTicket.scanProof || isRedeeming}
+                disabled={selectedTicket.status === 'Redeemed' || !selectedTicket.qrCipherText || isRedeeming}
                 onClick={() => handleRedeem(selectedTicket)}
               >
                 {isRedeeming
                   ? 'Redeeming...'
                   : selectedTicket.status === 'Redeemed'
                   ? '✓ Ticket Redeemed'
-                  : selectedTicket.scanProof ? 'Redeem Ticket' : 'Scan QR to Redeem'}
+                  : selectedTicket.qrCipherText ? 'Redeem Ticket' : 'Scan QR to Redeem'}
               </button>
             </div>
           </div>
