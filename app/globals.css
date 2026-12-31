@@ -470,6 +470,7 @@ body {
 }
 
 .scan-camera-shell-success { --scan-accent: #42d6a0; }
+.scan-camera-shell-redeem-success { --scan-accent: #42d6a0; }
 .scan-camera-shell-wrong-company { --scan-accent: #ff6b72; }
 .scan-camera-shell-not-found { --scan-accent: #ff6b72; }
 .scan-camera-shell-error { --scan-accent: #ff6b72; }
@@ -560,6 +561,9 @@ body {
 }
 
 .scan-outcome-icon svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.scan-outcome-icon-success { display: flex; width: max-content; height: auto; flex-direction: column; align-items: center; gap: 0.45rem; }
+.scan-outcome-icon-success svg { width: 2.25rem; height: 2.25rem; flex: none; }
+.scan-outcome-label { color: currentColor; font-size: 0.85rem; font-weight: 700; white-space: nowrap; }
 
 .scan-outcome-bar {
   display: flex;
@@ -584,6 +588,7 @@ body {
 .scan-ticket-actions button { min-height: 2.5rem; border-radius: 0.5rem; padding: 0.55rem 0.8rem; font: inherit; font-size: 0.75rem; font-weight: 700; }
 .scan-ticket-redeem { flex: 1; border: 0; cursor: pointer; }
 .scan-ticket-result-success .scan-ticket-redeem { background: #42d6a0; color: #073b2b; }
+.scan-ticket-result-redeem-success .scan-ticket-redeem { background: #42d6a0; color: #073b2b; cursor: not-allowed; }
 .scan-ticket-result-redeemed .scan-ticket-redeem { background: #ffc44f; color: #4b3100; cursor: not-allowed; }
 .scan-ticket-details { border: 1px solid #d1d5db; background: #fff; color: #374151; cursor: pointer; }
 .scan-ticket-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.45rem; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 0.6rem 0.7rem; color: #374151; font-size: 0.75rem; }

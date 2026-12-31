@@ -170,7 +170,7 @@ export default function EventManagement() {
   const [scanError, setScanError] = useState('');
   const [scanNotice, setScanNotice] = useState('');
   const [scanOutcome, setScanOutcome] = useState<{
-    type: 'success' | 'wrong-company' | 'not-found' | 'redeemed';
+    type: 'success' | 'redeem-success' | 'wrong-company' | 'not-found' | 'redeemed';
     message: string;
     ticket?: TicketTransaction;
   } | null>(null);
@@ -700,8 +700,8 @@ export default function EventManagement() {
           const currentTicket = current?.ticket;
           if (!currentTicket || currentTicket.id !== ticket.id) return current;
           return {
-            type: 'redeemed',
-            message: 'Already redeemed',
+            type: 'redeem-success',
+            message: 'Successfully redeemed',
             ticket: { ...currentTicket, status: 'Redeemed' },
           };
         });
@@ -710,7 +710,8 @@ export default function EventManagement() {
         setSelectedTicket(null);
         setCompactTicketDetails(false);
         setRedemptionError('');
-        setScanNotice('Ticket redeemed. Ready for the next scan.');
+        setScanError('');
+        setScanNotice('');
       } else {
         console.error('Redemption failed:', result.error);
         setRedemptionError(result.error || 'Unable to redeem ticket. Please try again.');
@@ -864,14 +865,15 @@ export default function EventManagement() {
                     <span className="scan-corner scan-corner-bottom-left" />
                     <span className="scan-corner scan-corner-bottom-right" />
                     {(scanOutcome || scanError) && (
-                      <span className="scan-outcome-icon">
-                        {scanOutcome?.type === 'success' ? (
+                      <span className={`scan-outcome-icon${scanOutcome?.type === 'redeem-success' ? ' scan-outcome-icon-success' : ''}`}>
+                        {scanOutcome?.type === 'success' || scanOutcome?.type === 'redeem-success' ? (
                           <svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg>
                         ) : scanOutcome?.type === 'redeemed' ? (
                           <svg viewBox="0 0 24 24"><path d="M10 3.5 2.7 17a2 2 0 0 0 1.8 3h15a2 2 0 0 0 1.8-3L14 3.5a2.3 2.3 0 0 0-4 0Z" /><path d="M12 9v4m0 3h.01" /></svg>
                         ) : (
                           <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></svg>
                         )}
+                        {scanOutcome?.type === 'redeem-success' && <span className="scan-outcome-label">Successfully redeemed</span>}
                       </span>
                     )}
                   </div>
