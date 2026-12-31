@@ -591,9 +591,9 @@ body {
 .scan-ticket-result-redeem-success .scan-ticket-redeem { background: #42d6a0; color: #073b2b; cursor: not-allowed; }
 .scan-ticket-result-redeemed .scan-ticket-redeem { background: #ffc44f; color: #4b3100; cursor: not-allowed; }
 .scan-ticket-details { border: 1px solid #d1d5db; background: #fff; color: #374151; cursor: pointer; }
-.scan-ticket-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.45rem; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 0.6rem 0.7rem; color: #374151; font-size: 0.75rem; }
-.scan-ticket-summary span { min-width: 0; overflow-wrap: anywhere; }
-.scan-ticket-summary strong { flex: none; color: #111827; font-weight: 700; }
+.scan-ticket-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.3rem 0.75rem; margin-top: 0.45rem; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 0.6rem 0.7rem; color: #374151; font-size: 0.75rem; }
+.scan-ticket-summary span { min-width: 0; flex: 1 1 max-content; overflow-wrap: anywhere; }
+.scan-ticket-summary strong { flex: 0 0 auto; color: #111827; font-weight: 700; }
 
 .scan-placeholder {
   position: absolute;
