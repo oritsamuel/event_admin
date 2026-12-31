@@ -28,7 +28,15 @@ type TicketTransaction = {
   qrCipherText?: string;
   qrCompanyId?: string;
   qrBranchId?: string;
+  redemptionCompanyId?: string;
+  redemptionBranchId?: string;
 };
+
+function getRedemptionAssignment(ticket: TicketTransaction) {
+  const companyId = ticket.qrCompanyId ?? ticket.redemptionCompanyId;
+  const branchId = ticket.qrBranchId ?? ticket.redemptionBranchId;
+  return companyId && branchId ? { companyId, branchId } : null;
+}
 
 type Summary = {
   totalRevenue: number;
@@ -161,7 +169,11 @@ export default function EventManagement() {
   const [scanValue, setScanValue] = useState('');
   const [scanError, setScanError] = useState('');
   const [scanNotice, setScanNotice] = useState('');
-  const [scanOutcome, setScanOutcome] = useState<{ type: 'success' | 'wrong-company' | 'redeemed'; message: string } | null>(null);
+  const [scanOutcome, setScanOutcome] = useState<{
+    type: 'success' | 'wrong-company' | 'not-found' | 'redeemed';
+    message: string;
+    ticket?: TicketTransaction;
+  } | null>(null);
   const [redemptionError, setRedemptionError] = useState('');
   const [isRedeeming, setIsRedeeming] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
@@ -338,6 +350,17 @@ export default function EventManagement() {
     setRedemptionError('');
   };
 
+  const openPhoneLookupTicket = (ticket: TicketTransaction) => {
+    const ticketWithAssignment = assignment
+      ? {
+          ...ticket,
+          redemptionCompanyId: assignment.companyId,
+          redemptionBranchId: assignment.branchCode || assignment.branchId,
+        }
+      : ticket;
+    openTicketDetails(ticketWithAssignment, true);
+  };
+
   const closeTicketDetails = () => {
     if (redeemInFlightRef.current) return;
     if (pendingTicketRef.current) {
@@ -417,7 +440,7 @@ export default function EventManagement() {
     if (matches.length === 1) {
       const ticket = matches[0];
       setManualLookupTickets([]);
-      openTicketDetails(ticket, true);
+      openPhoneLookupTicket(ticket);
       setScanValue('');
       setIsLookupLoading(false);
       return true;
@@ -484,13 +507,8 @@ export default function EventManagement() {
         (candidate.voucherId || candidate.id).toLowerCase() === decrypted.voucherId.toLowerCase()
       );
       if (!ticket) {
+        setScanOutcome({ type: 'not-found', message: 'Ticket not found' });
         setScanError('No matching ticket is loaded. Refresh the ticket list and try again.');
-        return;
-      }
-
-      if (ticket.status === 'Redeemed') {
-        setScanOutcome({ type: 'redeemed', message: 'Already scanned' });
-        setScanError('This ticket has already been redeemed.');
         return;
       }
 
@@ -500,13 +518,14 @@ export default function EventManagement() {
         qrCompanyId: decrypted.companyId,
         qrBranchId: decrypted.branchId,
       };
-      setScanOutcome({ type: 'success', message: `Admit ${ticket.customerName} · ${ticket.ticketType}` });
-      scanStateRef.current = 'awaiting-confirmation';
-      window.setTimeout(() => {
-        if (attemptId === scanAttemptIdRef.current && scannerOpenRef.current) {
-          openTicketDetails(scannedTicket, true);
-        }
-      }, 550);
+
+      if (ticket.status === 'Redeemed') {
+        setScanOutcome({ type: 'redeemed', message: 'Already redeemed', ticket: scannedTicket });
+        setScanError('This ticket has already been redeemed.');
+        return;
+      }
+
+      setScanOutcome({ type: 'success', message: 'Ready to redeem', ticket: scannedTicket });
       setScanValue('');
       setScanError('');
       setScanNotice('');
@@ -571,6 +590,10 @@ export default function EventManagement() {
           } else if (error?.name === 'NotFoundException') {
             missedQrFramesRef.current += 1;
             if (missedQrFramesRef.current >= 8 && scanStateRef.current === 'idle') {
+              if (lastScannedQrRef.current) {
+                setScanOutcome(null);
+                setScanError('');
+              }
               lastScannedQrRef.current = '';
               missedQrFramesRef.current = 0;
             }
@@ -626,8 +649,9 @@ export default function EventManagement() {
   const handleRedeem = async (ticket: TicketTransaction) => {
     if (redeemInFlightRef.current) return;
 
-    if (!ticket.qrCipherText) {
-      setRedemptionError('Scan the ticket QR code before redeeming.');
+    const redemptionAssignment = getRedemptionAssignment(ticket);
+    if (!redemptionAssignment) {
+      setRedemptionError('Scan the ticket QR code or look up the ticket holder phone before redeeming.');
       return;
     }
 
@@ -647,8 +671,8 @@ export default function EventManagement() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           voucherId: ticket.voucherId || ticket.id,
-          companyId: ticket.qrCompanyId,
-          branchId: ticket.qrBranchId,
+          companyId: redemptionAssignment.companyId,
+          branchId: redemptionAssignment.branchId,
         }),
       });
 
@@ -670,6 +694,15 @@ export default function EventManagement() {
         );
         transactionsRef.current = updatedTransactions;
         setTransactions(updatedTransactions);
+        setScanOutcome((current) => {
+          const currentTicket = current?.ticket;
+          if (!currentTicket || currentTicket.id !== ticket.id) return current;
+          return {
+            type: 'redeemed',
+            message: 'Already redeemed',
+            ticket: { ...currentTicket, status: 'Redeemed' },
+          };
+        });
         pendingTicketRef.current = null;
         scanStateRef.current = 'idle';
         setSelectedTicket(null);
@@ -687,7 +720,7 @@ export default function EventManagement() {
       redeemInFlightRef.current = false;
       setIsRedeeming(false);
       if (scanStateRef.current === 'redeeming') {
-        scanStateRef.current = 'awaiting-confirmation';
+        scanStateRef.current = selectedTicket ? 'awaiting-confirmation' : 'idle';
       }
     }
   };
@@ -803,13 +836,16 @@ export default function EventManagement() {
       {isScanOpen && (
         <div className="modal-overlay" onClick={closeScanModal}>
           <div className="modal-panel" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
-            <div className="modal-header">
-              <h2 className="modal-title">Scan Ticket QR</h2>
-              <button className="modal-close" onClick={closeScanModal} aria-label="Close scan modal">×</button>
+            <div className="modal-header scan-modal-header">
+              <div className="scan-modal-heading">
+                <h2 className="modal-title">Scan Ticket QR</h2>
+                <p className="scan-instructions scan-modal-instructions">Position the QR code inside the frame.</p>
+              </div>
+              <button type="button" className="modal-close scan-modal-close" onClick={closeScanModal} aria-label="Close scan modal">Close</button>
             </div>
 
             <div className="modal-body">
-              <div className={`scan-camera-shell${scanOutcome ? ` scan-camera-shell-${scanOutcome.type}` : ''}`}>
+              <div className={`scan-camera-shell${scanOutcome ? ` scan-camera-shell-${scanOutcome.type}` : scanError ? ' scan-camera-shell-error' : ''}`}>
                 <div className="scan-status-bar">
                   <span className="scan-status-icon" aria-hidden="true" />
                   {isLookupLoading ? 'Looking up ticket...' : cameraReady ? 'Scanning...' : 'Camera unavailable'}
@@ -825,11 +861,11 @@ export default function EventManagement() {
                     <span className="scan-corner scan-corner-top-right" />
                     <span className="scan-corner scan-corner-bottom-left" />
                     <span className="scan-corner scan-corner-bottom-right" />
-                    {scanOutcome && (
+                    {(scanOutcome || scanError) && (
                       <span className="scan-outcome-icon">
-                        {scanOutcome.type === 'success' ? (
+                        {scanOutcome?.type === 'success' ? (
                           <svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg>
-                        ) : scanOutcome.type === 'redeemed' ? (
+                        ) : scanOutcome?.type === 'redeemed' ? (
                           <svg viewBox="0 0 24 24"><path d="M10 3.5 2.7 17a2 2 0 0 0 1.8 3h15a2 2 0 0 0 1.8-3L14 3.5a2.3 2.3 0 0 0-4 0Z" /><path d="M12 9v4m0 3h.01" /></svg>
                         ) : (
                           <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></svg>
@@ -845,7 +881,31 @@ export default function EventManagement() {
                 )}
               </div>
 
-              {scanOutcome && (
+              {scanOutcome?.ticket ? (
+                <div className={`scan-ticket-result scan-ticket-result-${scanOutcome.type}`}>
+                  <div className="scan-ticket-actions">
+                    <button
+                      type="button"
+                      className="scan-ticket-redeem"
+                      disabled={scanOutcome.ticket.status === 'Redeemed' || isRedeeming}
+                      onClick={() => handleRedeem(scanOutcome.ticket!)}
+                    >
+                      {isRedeeming ? 'Redeeming...' : scanOutcome.ticket.status === 'Redeemed' ? 'Already redeemed' : 'Redeem'}
+                    </button>
+                    <button
+                      type="button"
+                      className="scan-ticket-details"
+                      onClick={() => openTicketDetails(scanOutcome.ticket!, true)}
+                    >
+                      Details
+                    </button>
+                  </div>
+                  <div className="scan-ticket-summary">
+                    <span>{scanOutcome.ticket.voucherCode}</span>
+                    <strong>{scanOutcome.ticket.ticketType} ({scanOutcome.ticket.quantity})</strong>
+                  </div>
+                </div>
+              ) : scanOutcome && (
                 <div className={`scan-outcome-bar scan-outcome-bar-${scanOutcome.type}`} role="status" aria-live="polite">
                   <span className="scan-outcome-bar-icon" aria-hidden="true">
                     {scanOutcome.type === 'success' ? '✓' : scanOutcome.type === 'redeemed' ? '↻' : '×'}
@@ -854,36 +914,41 @@ export default function EventManagement() {
                 </div>
               )}
 
-              <p className="scan-instructions">Position the QR code inside the frame.</p>
+              {redemptionError && !selectedTicket && (
+                <div className="scan-feedback scan-feedback-error" role="alert">
+                  <span>{redemptionError}</span>
+                  <button type="button" onClick={() => setRedemptionError('')}>Dismiss</button>
+                </div>
+              )}
+
               {isLookupLoading && <p className="scan-instructions" role="status" aria-live="polite">Decrypting QR code and retrieving ticket...</p>}
 
               <label className="filter-label block text-left">Ticket Holder Phone</label>
-              <input
-                value={scanValue}
-                onChange={event => {
-                  if (scanStateRef.current === 'choosing-ticket') {
-                    scanStateRef.current = 'idle';
-                  }
-                  setScanValue(event.target.value);
-                  setManualLookupTickets([]);
-                  setScanError('');
-                  setScanNotice('');
-                }}
-                onKeyDown={event => {
-                  if (event.key === 'Enter') {
-                    resolveTicketFromCode(scanValue);
-                  }
-                }}
-                placeholder="Enter phone number or scanned QR value"
-                className="filter-search mt-2 w-full"
-              />
-
-              <div className="scan-manual-actions">
-                <button type="button" className="btn btn-secondary" onClick={closeScanModal}>
-                  Close
-                </button>
+              <div className="scan-phone-entry">
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={scanValue}
+                  onChange={event => {
+                    if (scanStateRef.current === 'choosing-ticket') {
+                      scanStateRef.current = 'idle';
+                    }
+                    setScanValue(event.target.value);
+                    setManualLookupTickets([]);
+                    setScanError('');
+                    setScanNotice('');
+                  }}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter') {
+                      resolveTicketFromCode(scanValue);
+                    }
+                  }}
+                  placeholder="Enter phone number or scanned QR value"
+                  className="filter-search scan-phone-input"
+                />
                 <button type="button" className="btn btn-redeem" onClick={() => resolveTicketFromCode(scanValue)} disabled={isLookupLoading}>
-                  {isLookupLoading ? 'Opening...' : 'Open Ticket'}
+                  {isLookupLoading ? 'Opening...' : 'Open'}
                 </button>
               </div>
 
@@ -913,7 +978,7 @@ export default function EventManagement() {
                       key={ticket.id}
                       onClick={() => {
                         setManualLookupTickets([]);
-                        openTicketDetails(ticket, true);
+                        openPhoneLookupTicket(ticket);
                       }}
                     >
                       <span className="manual-ticket-result-main">
@@ -1336,14 +1401,14 @@ export default function EventManagement() {
               <button
                 data-viewer-write
                 className="modal-btn-redeem"
-                disabled={selectedTicket.status === 'Redeemed' || !selectedTicket.qrCipherText || isRedeeming}
+                disabled={selectedTicket.status === 'Redeemed' || !getRedemptionAssignment(selectedTicket) || isRedeeming}
                 onClick={() => handleRedeem(selectedTicket)}
               >
                 {isRedeeming
                   ? 'Redeeming...'
                   : selectedTicket.status === 'Redeemed'
                   ? '✓ Ticket Redeemed'
-                  : selectedTicket.qrCipherText ? 'Redeem Ticket' : 'Scan QR to Redeem'}
+                  : getRedemptionAssignment(selectedTicket) ? 'Redeem Ticket' : 'Scan QR or Enter Phone'}
               </button>
             </div>
           </div>

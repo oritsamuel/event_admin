@@ -169,6 +169,7 @@ body {
 .modal-title { margin: 0; color: #111827; font-size: 1.05rem; font-weight: 800; }
 .modal-close { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border: 0; border-radius: 999px; background: transparent; color: #475569; cursor: pointer; }
 .modal-close:hover { background: #f3f4f6; }
+.scan-modal-close { width: auto; min-width: 3.5rem; height: 2rem; padding: 0 0.65rem; border: 1px solid #d1d5db; border-radius: 0.4rem; background: #fff; font-size: 0.72rem; font-weight: 700; }
 .modal-status-row { display: flex; gap: 0.5rem; padding: 0.85rem 1.4rem 0.15rem; }
 .modal-body { padding: 0.85rem 1.4rem 1.2rem; }
 .modal-section { padding-top: 0.35rem; margin-bottom: 1.15rem; border-top: 1px solid #edf2f7; }
@@ -470,6 +471,8 @@ body {
 
 .scan-camera-shell-success { --scan-accent: #42d6a0; }
 .scan-camera-shell-wrong-company { --scan-accent: #ff6b72; }
+.scan-camera-shell-not-found { --scan-accent: #ff6b72; }
+.scan-camera-shell-error { --scan-accent: #ff6b72; }
 .scan-camera-shell-redeemed { --scan-accent: #ffc44f; }
 
 .scan-status-bar {
@@ -572,8 +575,20 @@ body {
 
 .scan-outcome-bar-success { background: #42d6a0; color: #073b2b; }
 .scan-outcome-bar-wrong-company { background: #ff6b72; color: #4c1016; }
+.scan-outcome-bar-not-found { background: #ff6b72; color: #4c1016; }
 .scan-outcome-bar-redeemed { background: #ffc44f; color: #4b3100; }
 .scan-outcome-bar-icon { display: grid; width: 1rem; height: 1rem; flex: none; place-items: center; border: 1.5px solid currentColor; border-radius: 50%; font-size: 0.68rem; line-height: 1; }
+
+.scan-ticket-result { margin: -0.5rem 0 0.85rem; }
+.scan-ticket-actions { display: flex; gap: 0.5rem; }
+.scan-ticket-actions button { min-height: 2.5rem; border-radius: 0.5rem; padding: 0.55rem 0.8rem; font: inherit; font-size: 0.75rem; font-weight: 700; }
+.scan-ticket-redeem { flex: 1; border: 0; cursor: pointer; }
+.scan-ticket-result-success .scan-ticket-redeem { background: #42d6a0; color: #073b2b; }
+.scan-ticket-result-redeemed .scan-ticket-redeem { background: #ffc44f; color: #4b3100; cursor: not-allowed; }
+.scan-ticket-details { border: 1px solid #d1d5db; background: #fff; color: #374151; cursor: pointer; }
+.scan-ticket-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.45rem; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 0.6rem 0.7rem; color: #374151; font-size: 0.75rem; }
+.scan-ticket-summary span { min-width: 0; overflow-wrap: anywhere; }
+.scan-ticket-summary strong { flex: none; color: #111827; font-weight: 700; }
 
 .scan-placeholder {
   position: absolute;
@@ -595,12 +610,17 @@ body {
   text-align: center;
 }
 
-.scan-manual-actions {
+.scan-modal-heading { min-width: 0; flex: 1; }
+.scan-modal-instructions { margin: 0.2rem 0 0; text-align: left; }
+
+.scan-phone-entry {
   display: flex;
-  justify-content: flex-end;
-  gap: 0.75rem;
-  margin-top: 1rem;
+  align-items: stretch;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
 }
+
+.scan-phone-input { min-width: 0; width: auto; flex: 1; }
 
 .scan-feedback {
   display: flex;
