@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   title: "Event Management",
   description: "Hulubeje Admin Page",
   icons: {
-    icon: "/HB.png",
+    icon: "/HB%20logo.png",
   },
 };
 
