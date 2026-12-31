@@ -1,7 +1,6 @@
 "use client";
 
 import { BrowserQRCodeReader } from '@zxing/browser';
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { decryptQrFields, PUBLIC_QR_DECRYPTION_PASSWORD } from '../lib/qr-decryption';
@@ -162,6 +161,7 @@ export default function EventManagement() {
   const [scanValue, setScanValue] = useState('');
   const [scanError, setScanError] = useState('');
   const [scanNotice, setScanNotice] = useState('');
+  const [scanOutcome, setScanOutcome] = useState<{ type: 'success' | 'wrong-company' | 'redeemed'; message: string } | null>(null);
   const [redemptionError, setRedemptionError] = useState('');
   const [isRedeeming, setIsRedeeming] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
@@ -385,6 +385,7 @@ export default function EventManagement() {
     setScanValue('');
     setScanError('');
     setScanNotice('');
+    setScanOutcome(null);
     setManualLookupTickets([]);
     setIsLookupLoading(false);
     stopCamera();
@@ -447,6 +448,7 @@ export default function EventManagement() {
     lastScannedQrRef.current = rawQr;
     missedQrFramesRef.current = 0;
     scanStateRef.current = 'validating';
+    setScanOutcome(null);
     const attemptId = ++scanAttemptIdRef.current;
     const controller = new AbortController();
     activeScanRequestRef.current = controller;
@@ -468,10 +470,12 @@ export default function EventManagement() {
       }
 
       if (decrypted.companyId !== assignment?.companyId) {
+        setScanOutcome({ type: 'wrong-company', message: 'Different company' });
         setScanError('This ticket belongs to a different company.');
         return;
       }
       if (!assignment || (decrypted.branchId !== assignment.branchId && decrypted.branchId !== assignment.branchCode)) {
+        setScanOutcome({ type: 'wrong-company', message: 'Different branch' });
         setScanError('This ticket belongs to a different branch in the same company.');
         return;
       }
@@ -484,13 +488,25 @@ export default function EventManagement() {
         return;
       }
 
+      if (ticket.status === 'Redeemed') {
+        setScanOutcome({ type: 'redeemed', message: 'Already scanned' });
+        setScanError('This ticket has already been redeemed.');
+        return;
+      }
+
       const scannedTicket = {
         ...ticket,
         qrCipherText: rawQr,
         qrCompanyId: decrypted.companyId,
         qrBranchId: decrypted.branchId,
       };
-      openTicketDetails(scannedTicket, true);
+      setScanOutcome({ type: 'success', message: `Admit ${ticket.customerName} · ${ticket.ticketType}` });
+      scanStateRef.current = 'awaiting-confirmation';
+      window.setTimeout(() => {
+        if (attemptId === scanAttemptIdRef.current && scannerOpenRef.current) {
+          openTicketDetails(scannedTicket, true);
+        }
+      }, 550);
       setScanValue('');
       setScanError('');
       setScanNotice('');
@@ -698,6 +714,7 @@ export default function EventManagement() {
     setScanValue('');
     setScanError('');
     setScanNotice('');
+    setScanOutcome(null);
     setIsScanOpen(true);
     window.requestAnimationFrame(() => {
       void startCameraScan();
@@ -792,7 +809,7 @@ export default function EventManagement() {
             </div>
 
             <div className="modal-body">
-              <div className="scan-camera-shell">
+              <div className={`scan-camera-shell${scanOutcome ? ` scan-camera-shell-${scanOutcome.type}` : ''}`}>
                 <div className="scan-status-bar">
                   <span className="scan-status-icon" aria-hidden="true" />
                   {isLookupLoading ? 'Looking up ticket...' : cameraReady ? 'Scanning...' : 'Camera unavailable'}
@@ -803,8 +820,23 @@ export default function EventManagement() {
 
                 <video ref={videoRef} className="scan-video" muted playsInline autoPlay />
                 <div className="scan-overlay" aria-hidden="true">
-                  <div className="scan-frame" />
-                  <div className="scan-line" />
+                  <div className="scan-frame">
+                    <span className="scan-corner scan-corner-top-left" />
+                    <span className="scan-corner scan-corner-top-right" />
+                    <span className="scan-corner scan-corner-bottom-left" />
+                    <span className="scan-corner scan-corner-bottom-right" />
+                    {scanOutcome && (
+                      <span className="scan-outcome-icon">
+                        {scanOutcome.type === 'success' ? (
+                          <svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg>
+                        ) : scanOutcome.type === 'redeemed' ? (
+                          <svg viewBox="0 0 24 24"><path d="M10 3.5 2.7 17a2 2 0 0 0 1.8 3h15a2 2 0 0 0 1.8-3L14 3.5a2.3 2.3 0 0 0-4 0Z" /><path d="M12 9v4m0 3h.01" /></svg>
+                        ) : (
+                          <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></svg>
+                        )}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 {!cameraReady && (
                   <div className="scan-placeholder">
@@ -812,6 +844,15 @@ export default function EventManagement() {
                   </div>
                 )}
               </div>
+
+              {scanOutcome && (
+                <div className={`scan-outcome-bar scan-outcome-bar-${scanOutcome.type}`} role="status" aria-live="polite">
+                  <span className="scan-outcome-bar-icon" aria-hidden="true">
+                    {scanOutcome.type === 'success' ? '✓' : scanOutcome.type === 'redeemed' ? '↻' : '×'}
+                  </span>
+                  <span>{scanOutcome.message}</span>
+                </div>
+              )}
 
               <p className="scan-instructions">Position the QR code inside the frame.</p>
               {isLookupLoading && <p className="scan-instructions" role="status" aria-live="polite">Decrypting QR code and retrieving ticket...</p>}
