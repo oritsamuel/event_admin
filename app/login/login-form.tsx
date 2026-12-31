@@ -70,7 +70,7 @@ export default function LoginForm({ data }: { data?: string }) {
       <aside className="login-brand-panel">
         <div className="login-brand-inner">
           <div  aria-hidden="true">
-            <Image  src="/.png" alt="" width={200} height={184} />
+            <Image src="/HB%20light.png" alt="Hulubeje" width={4500} height={1738} className="login-wordmark" />
           </div>
           <p>ADMIN PORTAL</p>
 

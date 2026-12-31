@@ -17,6 +17,9 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Event Management",
   description: "Hulubeje Admin Page",
+  icons: {
+    icon: "/HB.png",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -752,6 +752,14 @@ body {
   border-radius: 50%;
 }
 
+.login-wordmark {
+  display: block;
+  width: min(100%, 15rem);
+  height: auto;
+  margin-bottom: 1.25rem;
+  object-fit: contain;
+}
+
 .login-icon {
   width: 42px;
   height: 42px;
