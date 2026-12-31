@@ -148,7 +148,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             </svg>
           </button>
           <div className="admin-brand">
-            <Image src="/HB.png" width={44} height={44} className="admin-brand-mark" alt="" aria-hidden="true" />
+            <Image src="/HB logo.png" width={44} height={44} className="admin-brand-mark" alt="" aria-hidden="true" />
             <div className="admin-brand-copy">
               <div className="admin-brand-title">
                 <span>Hulubeje</span>

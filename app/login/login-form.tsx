@@ -70,7 +70,7 @@ export default function LoginForm({ data }: { data?: string }) {
       <aside className="login-brand-panel">
         <div className="login-brand-inner">
           <div  aria-hidden="true">
-            <Image  src="/hulu beje.png" alt="" width={200} height={184} />
+            <Image  src="/.png" alt="" width={200} height={184} />
           </div>
           <p>ADMIN PORTAL</p>
 
