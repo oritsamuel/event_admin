@@ -589,12 +589,14 @@ export default function EventManagement() {
             }
           } else if (error?.name === 'NotFoundException') {
             missedQrFramesRef.current += 1;
-            if (missedQrFramesRef.current >= 8 && scanStateRef.current === 'idle') {
+            if (missedQrFramesRef.current >= 8) {
               if (lastScannedQrRef.current) {
                 setScanOutcome(null);
                 setScanError('');
               }
-              lastScannedQrRef.current = '';
+              if (scanStateRef.current === 'idle') {
+                lastScannedQrRef.current = '';
+              }
               missedQrFramesRef.current = 0;
             }
           }
@@ -839,7 +841,7 @@ export default function EventManagement() {
             <div className="modal-header scan-modal-header">
               <div className="scan-modal-heading">
                 <h2 className="modal-title">Scan Ticket QR</h2>
-                <p className="scan-instructions scan-modal-instructions">Position the QR code inside the frame.</p>
+                <p className="scan-instructions scan-modal-instructions">Point at the QR code.</p>
               </div>
               <button type="button" className="modal-close scan-modal-close" onClick={closeScanModal} aria-label="Close scan modal">Close</button>
             </div>
